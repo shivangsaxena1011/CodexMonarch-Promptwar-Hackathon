@@ -94,7 +94,7 @@ export function renderSvgLineTrend(items, labelKey, valueKey, title = "") {
   return `
     <div>
       ${title ? `<h4 class="card-title" style="margin-bottom:10px;">${escapeHtml(title)}</h4>` : ""}
-      <svg viewBox="0 0 ${w} ${h}" width="100%" style="max-height:200px;display:block;">
+      <svg role="img" aria-label="${escapeHtml(title || "Offer trend line chart")}" viewBox="0 0 ${w} ${h}" width="100%" style="max-height:200px;display:block;">
         <line x1="${padL}" y1="${padT + innerH}" x2="${w - padR}" y2="${padT + innerH}" stroke="var(--border-strong)" stroke-width="1"/>
         <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + innerH}" stroke="var(--border-strong)" stroke-width="1"/>
         <polygon points="${areaPts}" fill="var(--emerald)" opacity="0.12"/>
@@ -128,7 +128,7 @@ export function renderDonutBreakdown(segments, title = "") {
     <div>
       ${title ? `<h4 class="card-title" style="margin-bottom:12px;">${escapeHtml(title)}</h4>` : ""}
       <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
-        <svg width="128" height="128" viewBox="0 0 128 128" style="flex-shrink:0;">
+        <svg role="img" aria-label="${escapeHtml(title || "Status breakdown donut chart")}" width="128" height="128" viewBox="0 0 128 128" style="flex-shrink:0;">
           <circle cx="64" cy="64" r="${r}" fill="transparent" stroke="var(--surface-alt)" stroke-width="14"/>
           ${circles}
           <text x="64" y="61" text-anchor="middle" font-size="18" font-weight="700" fill="var(--text)">${total}</text>
@@ -234,7 +234,7 @@ export function renderRelationshipGraph(containerEl, graphData) {
       ${Object.entries(colorMap).map(([k, col]) => `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:50%;background:${col};"></span>${escapeHtml(k.replace(/_/g, " "))}</span>`).join("")}
     </div>
     <div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-alt);">
-      <svg viewBox="0 0 ${width} ${height}" width="100%" style="min-width:640px;max-height:440px;">
+      <svg role="img" aria-label="Interactive fraud investigation entity relationship graph" viewBox="0 0 ${width} ${height}" width="100%" style="min-width:640px;max-height:440px;">
         ${edgeSvg}
         ${nodeSvg}
       </svg>

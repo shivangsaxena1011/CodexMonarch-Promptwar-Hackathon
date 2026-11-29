@@ -456,6 +456,7 @@ def resolve_appeal(
 
 @router.get("/graph")
 def get_fraud_relationship_graph(user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))):
+    """Build an entity-relationship graph of organizations, domains, offers, file hashes, and fraud leads."""
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     node_ids: set[str] = set()
@@ -466,36 +467,41 @@ def get_fraud_relationship_graph(user: dict = Depends(require_roles(ROLE_INVESTI
             nodes.append({"id": nid, "label": label, "type": ntype, "risk": risk, "meta": meta or {}})
 
     with get_db() as conn:
-        for o in conn.execute("SELECT id, name, email_domain, verification_status FROM organizations WHERE deleted_at IS NULL").fetchall():
-            add_node(f"org:{o['id']}", o["name"], "organization", "low" if o["verification_status"] == "identity_confirmed" else "medium", dict(o))
-            add_node(f"dom:{o['email_domain']}", o["email_domain"], "verified_domain", "low")
-            edges.append({"source": f"org:{o['id']}", "target": f"dom:{o['email_domain']}", "label": "owns_domain", "confidence": "confirmed"})
+        org_rows = conn.execute("SELECT id, name, email_domain, verification_status FROM organizations WHERE deleted_at IS NULL").fetchall()
+        offer_rows = conn.execute("SELECT id, offer_code, organization_id, company_name, overall_status FROM offers WHERE deleted_at IS NULL LIMIT 40").fetchall()
+        doc_rows = conn.execute("SELECT id, offer_id, sha256_hash, original_filename FROM documents LIMIT 40").fetchall()
+        report_rows = conn.execute("SELECT id, report_uid, category, status, organization_id, suspected_domain, suspected_recruiter, related_offer_id FROM fraud_reports LIMIT 40").fetchall()
 
-        for of in conn.execute("SELECT id, offer_code, organization_id, company_name, overall_status FROM offers WHERE deleted_at IS NULL LIMIT 40").fetchall():
-            risk = "high" if of["overall_status"] in ("suspicious_review_required", "not_verified") else ("medium" if of["overall_status"] == "revoked" else "low")
-            add_node(f"offer:{of['id']}", of["offer_code"], "offer", risk, dict(of))
-            if of["organization_id"]:
-                edges.append({"source": f"org:{of['organization_id']}", "target": f"offer:{of['id']}", "label": "associated_offer", "confidence": "confirmed" if of["overall_status"] == "verified" else "investigative_lead"})
+    for o in org_rows:
+        add_node(f"org:{o['id']}", o["name"], "organization", "low" if o["verification_status"] == "identity_confirmed" else "medium", dict(o))
+        add_node(f"dom:{o['email_domain']}", o["email_domain"], "verified_domain", "low")
+        edges.append({"source": f"org:{o['id']}", "target": f"dom:{o['email_domain']}", "label": "owns_domain", "confidence": "confirmed"})
 
-        for d in conn.execute("SELECT id, offer_id, sha256_hash, original_filename FROM documents LIMIT 40").fetchall():
-            fp_id = f"fp:{d['sha256_hash'][:12]}"
-            add_node(fp_id, f"SHA:{d['sha256_hash'][:10]}", "fingerprint", "info", {"filename": d["original_filename"]})
-            if d["offer_id"]:
-                edges.append({"source": f"offer:{d['offer_id']}", "target": fp_id, "label": "has_fingerprint", "confidence": "confirmed"})
+    for of in offer_rows:
+        risk = "high" if of["overall_status"] in ("suspicious_review_required", "not_verified") else ("medium" if of["overall_status"] == "revoked" else "low")
+        add_node(f"offer:{of['id']}", of["offer_code"], "offer", risk, dict(of))
+        if of["organization_id"]:
+            edges.append({"source": f"org:{of['organization_id']}", "target": f"offer:{of['id']}", "label": "associated_offer", "confidence": "confirmed" if of["overall_status"] == "verified" else "investigative_lead"})
 
-        for fr in conn.execute("SELECT id, report_uid, category, status, organization_id, suspected_domain, suspected_recruiter, related_offer_id FROM fraud_reports LIMIT 40").fetchall():
-            risk = "high" if fr["status"] == "substantiated" else "medium"
-            add_node(f"rep:{fr['id']}", fr["report_uid"], "fraud_report", risk, dict(fr))
-            if fr["organization_id"]:
-                edges.append({"source": f"rep:{fr['id']}", "target": f"org:{fr['organization_id']}", "label": "mentions_org", "confidence": "investigative_lead"})
-            if fr["suspected_domain"]:
-                add_node(f"sdom:{fr['suspected_domain']}", fr["suspected_domain"], "suspected_domain", risk)
-                edges.append({"source": f"rep:{fr['id']}", "target": f"sdom:{fr['suspected_domain']}", "label": "implicated_domain", "confidence": "confirmed" if fr["status"] == "substantiated" else "investigative_lead"})
-            if fr["suspected_recruiter"]:
-                add_node(f"srec:{fr['suspected_recruiter']}", fr["suspected_recruiter"], "recruiter_lead", risk)
-                edges.append({"source": f"rep:{fr['id']}", "target": f"srec:{fr['suspected_recruiter']}", "label": "implicated_contact", "confidence": "investigative_lead"})
-            if fr["related_offer_id"]:
-                edges.append({"source": f"rep:{fr['id']}", "target": f"offer:{fr['related_offer_id']}", "label": "references_offer", "confidence": "confirmed"})
+    for d in doc_rows:
+        fp_id = f"fp:{d['sha256_hash'][:12]}"
+        add_node(fp_id, f"SHA:{d['sha256_hash'][:10]}", "fingerprint", "info", {"filename": d["original_filename"]})
+        if d["offer_id"]:
+            edges.append({"source": f"offer:{d['offer_id']}", "target": fp_id, "label": "has_fingerprint", "confidence": "confirmed"})
+
+    for fr in report_rows:
+        risk = "high" if fr["status"] == "substantiated" else "medium"
+        add_node(f"rep:{fr['id']}", fr["report_uid"], "fraud_report", risk, dict(fr))
+        if fr["organization_id"]:
+            edges.append({"source": f"rep:{fr['id']}", "target": f"org:{fr['organization_id']}", "label": "mentions_org", "confidence": "investigative_lead"})
+        if fr["suspected_domain"]:
+            add_node(f"sdom:{fr['suspected_domain']}", fr["suspected_domain"], "suspected_domain", risk)
+            edges.append({"source": f"rep:{fr['id']}", "target": f"sdom:{fr['suspected_domain']}", "label": "implicated_domain", "confidence": "confirmed" if fr["status"] == "substantiated" else "investigative_lead"})
+        if fr["suspected_recruiter"]:
+            add_node(f"srec:{fr['suspected_recruiter']}", fr["suspected_recruiter"], "recruiter_lead", risk)
+            edges.append({"source": f"rep:{fr['id']}", "target": f"srec:{fr['suspected_recruiter']}", "label": "implicated_contact", "confidence": "investigative_lead"})
+        if fr["related_offer_id"]:
+            edges.append({"source": f"rep:{fr['id']}", "target": f"offer:{fr['related_offer_id']}", "label": "references_offer", "confidence": "confirmed"})
 
     return {
         "nodes": nodes,

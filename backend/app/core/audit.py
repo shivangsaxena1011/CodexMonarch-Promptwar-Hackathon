@@ -20,6 +20,7 @@ def log_audit_event(
     context: Optional[dict[str, Any]] = None,
     correlation_id: Optional[str] = None,
 ) -> str:
+    """Append an immutable audit log record and return its correlation ID."""
     corr = correlation_id or str(uuid.uuid4())
     with get_db() as conn:
         conn.execute(
@@ -51,6 +52,7 @@ def log_security_event(
     ip_address: Optional[str] = None,
     details: Optional[dict[str, Any]] = None,
 ) -> None:
+    """Record a security-relevant telemetry event (blocked upload, auth failure, tamper attempt)."""
     with get_db() as conn:
         conn.execute(
             """
@@ -76,6 +78,7 @@ def create_notification(
     category: str = "info",
     link_path: Optional[str] = None,
 ) -> None:
+    """Persist an in-app notification for a target user account."""
     with get_db() as conn:
         conn.execute(
             """

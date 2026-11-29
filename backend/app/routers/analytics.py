@@ -129,6 +129,7 @@ def transparency_dashboard(user: dict = Depends(get_current_user)):
 
 @router.get("/candidate")
 def candidate_analytics(user: dict = Depends(get_current_user)):
+    """Return scoped offer, credential, consent, and fraud report counters for the authenticated candidate."""
     with get_db() as conn:
         offers = conn.execute(
             "SELECT overall_status, lifecycle_status FROM offers WHERE (candidate_id = ? OR created_by = ?) AND deleted_at IS NULL",
@@ -155,6 +156,7 @@ def candidate_analytics(user: dict = Depends(get_current_user)):
 
 @router.get("/hr")
 def hr_analytics(user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN))):
+    """Return organization-scoped offer and attestation metrics for HR and Company Admins."""
     org_ids = [m["organization_id"] for m in user["organizations"]]
     with get_db() as conn:
         if user["role"] == ROLE_SUPER_ADMIN or not org_ids:
@@ -177,11 +179,37 @@ def hr_analytics(user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN,
 
 @router.get("/company")
 def company_analytics(user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_HR, ROLE_SUPER_ADMIN))):
+    """Alias for company-level analytics reusing scoped HR analytics."""
     return hr_analytics(user=user)
+
+
+def _summarize_salary_groups(groups: dict[str, list[dict[str, float]]]) -> tuple[list[dict], int]:
+    """Aggregate median/average compensation while suppressing cohorts below MIN_SALARY_COHORT_SIZE."""
+    out = []
+    suppressed = 0
+    for label, recs in groups.items():
+        if len(recs) < MIN_SALARY_COHORT_SIZE:
+            suppressed += 1
+            continue
+        ctcs = [x["ctc"] for x in recs]
+        bases = [x["base"] for x in recs]
+        vars_ = [x["variable"] for x in recs]
+        bonuses = [x["bonus"] for x in recs]
+        out.append({
+            "group": label,
+            "cohort_size": len(recs),
+            "median_ctc": round(statistics.median(ctcs)),
+            "average_ctc": round(statistics.mean(ctcs)),
+            "average_base": round(statistics.mean(bases)),
+            "average_variable": round(statistics.mean(vars_)),
+            "average_joining_bonus": round(statistics.mean(bonuses)),
+        })
+    return sorted(out, key=lambda x: x["median_ctc"], reverse=True), suppressed
 
 
 @router.get("/salary")
 def salary_intelligence(user: dict = Depends(get_current_user)):
+    """Return privacy-protected median/average compensation benchmarks grouped by role and experience."""
     with get_db() as conn:
         rows = conn.execute(
             "SELECT designation, experience_band, company_name, annual_ctc_enc, base_salary_enc, variable_comp_enc, joining_bonus_enc, issue_date, is_demo FROM offers WHERE overall_status = 'verified' AND deleted_at IS NULL"
@@ -204,30 +232,8 @@ def salary_intelligence(user: dict = Depends(get_current_user)):
         by_designation[r["designation"]].append(rec)
         by_experience[r["experience_band"] or "Mid (3-5 yrs)"].append(rec)
 
-    def summarize_groups(groups: dict[str, list[dict[str, float]]]) -> tuple[list[dict], int]:
-        out = []
-        suppressed = 0
-        for label, recs in groups.items():
-            if len(recs) < MIN_SALARY_COHORT_SIZE:
-                suppressed += 1
-                continue
-            ctcs = [x["ctc"] for x in recs]
-            bases = [x["base"] for x in recs]
-            vars_ = [x["variable"] for x in recs]
-            bonuses = [x["bonus"] for x in recs]
-            out.append({
-                "group": label,
-                "cohort_size": len(recs),
-                "median_ctc": round(statistics.median(ctcs)),
-                "average_ctc": round(statistics.mean(ctcs)),
-                "average_base": round(statistics.mean(bases)),
-                "average_variable": round(statistics.mean(vars_)),
-                "average_joining_bonus": round(statistics.mean(bonuses)),
-            })
-        return sorted(out, key=lambda x: x["median_ctc"], reverse=True), suppressed
-
-    desig_stats, desig_suppressed = summarize_groups(by_designation)
-    exp_stats, exp_suppressed = summarize_groups(by_experience)
+    desig_stats, desig_suppressed = _summarize_salary_groups(by_designation)
+    exp_stats, exp_suppressed = _summarize_salary_groups(by_experience)
 
     return {
         "synthetic_demo_notice": "SYNTHETIC DEMO DATA — These benchmarks are computed from clearly labelled synthetic verified demo offers and do not represent real market salary surveys." if has_demo else "Verified anonymized benchmarks.",
@@ -241,16 +247,21 @@ def salary_intelligence(user: dict = Depends(get_current_user)):
 
 @router.get("/platform")
 def platform_overview(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
+    """Return platform-wide administrative metrics in a single consolidated SQL aggregate query."""
     with get_db() as conn:
-        return {
-            "total_users": conn.execute("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL").fetchone()[0],
-            "total_organizations": conn.execute("SELECT COUNT(*) FROM organizations WHERE deleted_at IS NULL").fetchone()[0],
-            "verified_organizations": conn.execute("SELECT COUNT(*) FROM organizations WHERE verification_status = 'identity_confirmed'").fetchone()[0],
-            "total_offers": conn.execute("SELECT COUNT(*) FROM offers WHERE deleted_at IS NULL").fetchone()[0],
-            "verified_offers": conn.execute("SELECT COUNT(*) FROM offers WHERE overall_status = 'verified'").fetchone()[0],
-            "active_credentials": conn.execute("SELECT COUNT(*) FROM credential_status WHERE status = 'active'").fetchone()[0],
-            "open_investigations": conn.execute("SELECT COUNT(*) FROM investigations WHERE status NOT IN ('closed','dismissed','substantiated','unsubstantiated')").fetchone()[0],
-            "published_registry_entries": conn.execute("SELECT COUNT(*) FROM registry_entries WHERE visibility_status = 'published_warning'").fetchone()[0],
-            "security_events_total": conn.execute("SELECT COUNT(*) FROM security_events").fetchone()[0],
-            "audit_events_total": conn.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0],
-        }
+        row = conn.execute(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS total_users,
+                (SELECT COUNT(*) FROM organizations WHERE deleted_at IS NULL) AS total_organizations,
+                (SELECT COUNT(*) FROM organizations WHERE verification_status = 'identity_confirmed') AS verified_organizations,
+                (SELECT COUNT(*) FROM offers WHERE deleted_at IS NULL) AS total_offers,
+                (SELECT COUNT(*) FROM offers WHERE overall_status = 'verified') AS verified_offers,
+                (SELECT COUNT(*) FROM credential_status WHERE status = 'active') AS active_credentials,
+                (SELECT COUNT(*) FROM investigations WHERE status NOT IN ('closed','dismissed','substantiated','unsubstantiated')) AS open_investigations,
+                (SELECT COUNT(*) FROM registry_entries WHERE visibility_status = 'published_warning') AS published_registry_entries,
+                (SELECT COUNT(*) FROM security_events) AS security_events_total,
+                (SELECT COUNT(*) FROM audit_events) AS audit_events_total
+            """
+        ).fetchone()
+    return dict(row)

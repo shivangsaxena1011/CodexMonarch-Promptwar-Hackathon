@@ -221,6 +221,37 @@ class OfferTrustAuditGapsSuite(unittest.TestCase):
             self.assertIsNotNone(u)
             self.assertEqual(u["is_demo"], 0)
 
+    def test_06_performance_security_headers_and_indexes(self) -> None:
+        from app.core.database import get_db
+
+        # Verify hardened security and cross-origin isolation headers on health endpoint
+        resp = self.client.get("/api/v1/health")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(resp.headers.get("X-Permitted-Cross-Domain-Policies"), "none")
+        self.assertEqual(resp.headers.get("Cross-Origin-Opener-Policy"), "same-origin")
+        self.assertIn("default-src 'self'", resp.headers.get("Content-Security-Policy", ""))
+
+        # Verify performance migration indexes exist in sqlite_master
+        with get_db() as conn:
+            idx_names = {
+                r["name"]
+                for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'").fetchall()
+            }
+        for expected_idx in ("idx_offers_candidate", "idx_offers_org", "idx_documents_sha256", "idx_sessions_token_hash"):
+            self.assertIn(expected_idx, idx_names)
+
+        # Verify consolidated platform overview & fraud graph work cleanly for super admin
+        sa_tok = self._login("superadmin@demo.offertrust.local", "OfferTrust!Super2026")
+        plat = self.client.get("/api/v1/analytics/platform", headers=self._auth_headers(sa_tok))
+        self.assertEqual(plat.status_code, 200, plat.text)
+        self.assertGreaterEqual(plat.json()["total_offers"], 1)
+
+        graph = self.client.get("/api/v1/fraud/graph", headers=self._auth_headers(sa_tok))
+        self.assertEqual(graph.status_code, 200, graph.text)
+        self.assertGreaterEqual(len(graph.json()["nodes"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

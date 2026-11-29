@@ -114,7 +114,7 @@ export function renderEmptyState({ title, description, actionLabel = "", actionI
     <div class="empty-state">
       <div class="empty-state-title">${escapeHtml(title)}</div>
       <p class="empty-state-desc">${escapeHtml(description)}</p>
-      ${actionLabel ? `<button class="btn btn-primary btn-sm" id="${escapeHtml(actionId)}">${escapeHtml(actionLabel)}</button>` : ""}
+      ${actionLabel ? `<button type="button" class="btn btn-primary btn-sm" id="${escapeHtml(actionId)}">${escapeHtml(actionLabel)}</button>` : ""}
     </div>
   `;
 }
@@ -122,8 +122,8 @@ export function renderEmptyState({ title, description, actionLabel = "", actionI
 export function renderErrorState(message, retryId = "retry-view-btn") {
   return `
     <div class="card">
-      <div class="banner banner-red"><strong>Unable to load view:</strong> ${escapeHtml(message)}</div>
-      <button class="btn btn-secondary btn-sm" id="${escapeHtml(retryId)}">Retry</button>
+      <div class="banner banner-red" role="alert"><strong>Unable to load view:</strong> ${escapeHtml(message)}</div>
+      <button type="button" class="btn btn-secondary btn-sm" id="${escapeHtml(retryId)}">Retry</button>
     </div>
   `;
 }

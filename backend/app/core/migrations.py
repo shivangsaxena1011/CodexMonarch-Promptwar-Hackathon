@@ -527,10 +527,27 @@ MIGRATIONS: list[tuple[str, str, str]] = [
         CREATE INDEX IF NOT EXISTS idx_pw_reset_user ON password_reset_tokens(user_id);
         """,
     ),
+    (
+        "0004_performance_indexes",
+        "Add secondary B-tree and partial indexes on hot query paths",
+        """
+        CREATE INDEX IF NOT EXISTS idx_offers_candidate ON offers(candidate_id) WHERE deleted_at IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_offers_org ON offers(organization_id) WHERE deleted_at IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(overall_status) WHERE deleted_at IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_offers_code ON offers(offer_code);
+        CREATE INDEX IF NOT EXISTS idx_documents_offer ON documents(offer_id);
+        CREATE INDEX IF NOT EXISTS idx_documents_sha256 ON documents(sha256_hash);
+        CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON user_sessions(token_hash);
+        CREATE INDEX IF NOT EXISTS idx_sessions_user ON user_sessions(user_id);
+        CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read);
+        CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_events(created_at);
+        """,
+    ),
 ]
 
 
 def run_migrations() -> list[str]:
+    """Apply pending schema migrations idempotently and return newly applied version IDs."""
     applied_now: list[str] = []
     with get_db() as conn:
         conn.execute(

@@ -30,6 +30,7 @@ SCRYPT_DKLEN = 32
 
 
 def hash_password(password: str) -> str:
+    """Derive a salted scrypt password hash string."""
     salt = os.urandom(16)
     dk = hashlib.scrypt(
         password.encode("utf-8"),
@@ -43,6 +44,7 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
+    """Constant-time verification of a plaintext password against a stored scrypt hash."""
     try:
         parts = stored_hash.split("$")
         if len(parts) != 6 or parts[0] != "scrypt":
@@ -52,7 +54,7 @@ def verify_password(password: str, stored_hash: str) -> bool:
         expected = base64.b64decode(parts[5])
         actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=len(expected))
         return hmac.compare_digest(actual, expected)
-    except Exception:
+    except (ValueError, TypeError, OverflowError):
         return False
 
 
@@ -67,6 +69,7 @@ def _get_fernet() -> Fernet:
 
 
 def encrypt_field(value: Any) -> Optional[str]:
+    """Encrypt an arbitrary JSON-serializable value using Fernet symmetric encryption."""
     if value is None:
         return None
     raw = json.dumps(value, separators=(",", ":")).encode("utf-8")
@@ -74,6 +77,7 @@ def encrypt_field(value: Any) -> Optional[str]:
 
 
 def decrypt_field(token: Optional[str]) -> Any:
+    """Decrypt a Fernet-encrypted field token, returning None if missing or tampered."""
     if not token:
         return None
     try:
@@ -97,6 +101,7 @@ def _prune_buckets(store: dict[str, list[float]], cutoff: float) -> None:
 
 
 def check_rate_limit(key: str, max_requests: int = 120, window_seconds: int = 60) -> None:
+    """Enforce a sliding-window per-key rate limit and raise HTTP 429 when exceeded."""
     now = time.time()
     cutoff = now - window_seconds
     _prune_buckets(_rate_buckets, cutoff)
@@ -112,6 +117,7 @@ def check_rate_limit(key: str, max_requests: int = 120, window_seconds: int = 60
 
 
 def check_login_throttle(identifier: str) -> None:
+    """Block login attempts temporarily after repeated recent failures for an identifier."""
     now = time.time()
     cutoff = now - (LOGIN_LOCKOUT_MINUTES * 60)
     _prune_buckets(_failed_logins, cutoff)
@@ -125,26 +131,32 @@ def check_login_throttle(identifier: str) -> None:
 
 
 def record_failed_login(identifier: str) -> None:
+    """Record a failed login timestamp for sliding-window brute-force throttling."""
     _failed_logins[identifier].append(time.time())
 
 
 def clear_failed_logins(identifier: str) -> None:
+    """Reset the failed-login counter after successful authentication."""
     _failed_logins.pop(identifier, None)
 
 
 def utc_now_iso() -> str:
+    """Return current UTC timestamp in ISO-8601 format truncated to seconds."""
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def utc_future_iso(hours: int = SESSION_TTL_HOURS) -> str:
+    """Return a future UTC ISO-8601 timestamp offset by the given hours."""
     return (datetime.now(timezone.utc) + timedelta(hours=hours)).replace(microsecond=0).isoformat()
 
 
 def generate_token(nbytes: int = 32) -> str:
+    """Generate a cryptographically secure URL-safe random token."""
     return secrets.token_urlsafe(nbytes)
 
 
 def hash_token(token: str) -> str:
+    """Return the hexadecimal SHA-256 digest of a bearer or reset token."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 

@@ -272,18 +272,18 @@ export async function renderHRIssueOffer(container, user, state = { tab: "ledger
         <div class="card">
           <h3 class="card-title" style="margin-bottom:12px;">Issue New Official Offer</h3>
           <form id="hr-issue-form" class="form-grid">
-            <div class="form-group"><label>Unique Offer ID (optional auto-generated)</label><input type="text" name="offer_code" placeholder="e.g., NS-2026-8801" /></div>
-            <div class="form-group"><label>Candidate Name</label><input type="text" name="candidate_name" required /></div>
-            <div class="form-group"><label>Candidate Email</label><input type="email" name="candidate_email" value="candidate@demo.offertrust.local" required /></div>
-            <div class="form-group"><label>Job Designation</label><input type="text" name="designation" value="Senior Software Engineer" required /></div>
-            <div class="form-group"><label>Department</label><input type="text" name="department" value="Engineering" required /></div>
-            <div class="form-group"><label>Work Location</label><input type="text" name="work_location" value="Bengaluru, India" required /></div>
-            <div class="form-group"><label>Issue Date</label><input type="date" name="issue_date" value="2026-11-29" required /></div>
-            <div class="form-group"><label>Joining Date</label><input type="date" name="joining_date" value="2027-01-10" required /></div>
-            <div class="form-group"><label>Annual CTC</label><input type="text" name="annual_ctc" value="2800000" required /></div>
-            <div class="form-group"><label>Base Salary</label><input type="text" name="base_salary" value="2300000" required /></div>
-            <div class="form-group"><label>Variable Comp</label><input type="text" name="variable_comp" value="300000" /></div>
-            <div class="form-group"><label>Joining Bonus</label><input type="text" name="joining_bonus" value="200000" /></div>
+            <div class="form-group"><label for="hi-code">Unique Offer ID (optional auto-generated)</label><input id="hi-code" type="text" name="offer_code" placeholder="e.g., NS-2026-8801" /></div>
+            <div class="form-group"><label for="hi-cand-name">Candidate Name</label><input id="hi-cand-name" type="text" name="candidate_name" required /></div>
+            <div class="form-group"><label for="hi-cand-email">Candidate Email</label><input id="hi-cand-email" type="email" name="candidate_email" value="candidate@demo.offertrust.local" required /></div>
+            <div class="form-group"><label for="hi-desig">Job Designation</label><input id="hi-desig" type="text" name="designation" value="Senior Software Engineer" required /></div>
+            <div class="form-group"><label for="hi-dept">Department</label><input id="hi-dept" type="text" name="department" value="Engineering" required /></div>
+            <div class="form-group"><label for="hi-loc">Work Location</label><input id="hi-loc" type="text" name="work_location" value="Bengaluru, India" required /></div>
+            <div class="form-group"><label for="hi-issue-date">Issue Date</label><input id="hi-issue-date" type="date" name="issue_date" value="2026-11-29" required /></div>
+            <div class="form-group"><label for="hi-join-date">Joining Date</label><input id="hi-join-date" type="date" name="joining_date" value="2027-01-10" required /></div>
+            <div class="form-group"><label for="hi-ctc">Annual CTC</label><input id="hi-ctc" type="text" name="annual_ctc" value="2800000" required /></div>
+            <div class="form-group"><label for="hi-base">Base Salary</label><input id="hi-base" type="text" name="base_salary" value="2300000" required /></div>
+            <div class="form-group"><label for="hi-var">Variable Comp</label><input id="hi-var" type="text" name="variable_comp" value="300000" /></div>
+            <div class="form-group"><label for="hi-bonus">Joining Bonus</label><input id="hi-bonus" type="text" name="joining_bonus" value="200000" /></div>
             <div style="grid-column:1/-1;"><button class="btn btn-primary" type="submit">Issue Official Offer & Mint Ed25519 Credential</button></div>
           </form>
         </div>
@@ -387,11 +387,11 @@ export async function renderHRIssueOffer(container, user, state = { tab: "ledger
       if (!offer) return;
       openModal(`Correct Offer Fields — ${offer.offer_code}`, `
         <form id="hr-correct-form" class="form-grid">
-          <div class="form-group"><label>Designation</label><input type="text" name="designation" value="${escapeHtml(offer.designation || "")}" /></div>
-          <div class="form-group"><label>Annual CTC</label><input type="text" name="annual_ctc" value="${escapeHtml(offer.annual_ctc || "")}" /></div>
-          <div class="form-group"><label>Base Salary</label><input type="text" name="base_salary" value="${escapeHtml(offer.base_salary || "")}" /></div>
-          <div class="form-group"><label>Joining Date</label><input type="text" name="joining_date" value="${escapeHtml(offer.joining_date || "")}" /></div>
-          <div class="form-group" style="grid-column:1/-1;"><label>Correction Reason</label><input type="text" name="change_reason" value="HR record correction" required /></div>
+          <div class="form-group"><label for="hc-desig">Designation</label><input id="hc-desig" type="text" name="designation" value="${escapeHtml(offer.designation || "")}" /></div>
+          <div class="form-group"><label for="hc-ctc">Annual CTC</label><input id="hc-ctc" type="text" name="annual_ctc" value="${escapeHtml(offer.annual_ctc || "")}" /></div>
+          <div class="form-group"><label for="hc-base">Base Salary</label><input id="hc-base" type="text" name="base_salary" value="${escapeHtml(offer.base_salary || "")}" /></div>
+          <div class="form-group"><label for="hc-join">Joining Date</label><input id="hc-join" type="text" name="joining_date" value="${escapeHtml(offer.joining_date || "")}" /></div>
+          <div class="form-group" style="grid-column:1/-1;"><label for="hc-reason">Correction Reason</label><input id="hc-reason" type="text" name="change_reason" value="HR record correction" required /></div>
           <div style="grid-column:1/-1;"><button class="btn btn-primary" type="submit">Save Correction</button></div>
         </form>
       `, (close) => {
@@ -471,12 +471,12 @@ export async function renderCompanyAdminPortal(container, user) {
       </div>
       <div class="card" style="max-width:640px;">
         <form id="create-org-form">
-          <div class="form-group"><label>Organization Name</label><input type="text" name="name" required minlength="2" /></div>
-          <div class="form-group"><label>Legal Entity Name</label><input type="text" name="legal_entity_name" required minlength="2" /></div>
-          <div class="form-group"><label>Official Website</label><input type="text" name="official_website" placeholder="https://company.example" required /></div>
-          <div class="form-group"><label>Corporate Email Domain</label><input type="text" name="email_domain" placeholder="company.example" required /></div>
-          <div class="form-group"><label>Registration Reference (CIN / EIN)</label><input type="text" name="registration_reference" /></div>
-          <div class="form-group"><label>Business Description</label><textarea name="business_description"></textarea></div>
+          <div class="form-group"><label for="org-name">Organization Name</label><input id="org-name" type="text" name="name" required minlength="2" /></div>
+          <div class="form-group"><label for="org-legal">Legal Entity Name</label><input id="org-legal" type="text" name="legal_entity_name" required minlength="2" /></div>
+          <div class="form-group"><label for="org-web">Official Website</label><input id="org-web" type="text" name="official_website" placeholder="https://company.example" required /></div>
+          <div class="form-group"><label for="org-dom">Corporate Email Domain</label><input id="org-dom" type="text" name="email_domain" placeholder="company.example" required /></div>
+          <div class="form-group"><label for="org-ref">Registration Reference (CIN / EIN)</label><input id="org-ref" type="text" name="registration_reference" /></div>
+          <div class="form-group"><label for="org-desc">Business Description</label><textarea id="org-desc" name="business_description"></textarea></div>
           <button class="btn btn-primary" type="submit">Register Organization</button>
         </form>
       </div>

@@ -14,15 +14,18 @@ _local = threading.local()
 
 
 def set_db_path(path: Path) -> None:
+    """Override the SQLite database path (primarily for isolated environments)."""
     global _db_path_override
     _db_path_override = path
 
 
 def get_db_path() -> Path:
+    """Return the active SQLite database file path."""
     return _db_path_override or DATABASE_PATH
 
 
 def _connect() -> sqlite3.Connection:
+    """Open a WAL-mode SQLite connection with tuned memory cache and foreign keys."""
     db_path = get_db_path()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path), timeout=30.0, check_same_thread=False)
@@ -30,6 +33,9 @@ def _connect() -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
     conn.execute("PRAGMA synchronous = NORMAL;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
+    conn.execute("PRAGMA cache_size = -16000;")
+    conn.execute("PRAGMA mmap_size = 67108864;")
     conn.execute("PRAGMA busy_timeout = 10000;")
     return conn
 

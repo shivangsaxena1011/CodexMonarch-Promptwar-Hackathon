@@ -8,7 +8,7 @@
   --border-strong: #cbd5e1;
   --text: #0f172a;
   --text-secondary: #334155;
-  --text-muted: #64748b;
+  --text-muted: #475569;
   --forest: #0b1917;
   --forest-elevated: #132824;
   --emerald: #059669;
@@ -547,4 +547,12 @@ dialog::backdrop {
   .hero-enterprise { padding: 28px 18px; }
   .public-wrap { padding: 18px 12px 44px; }
   .card { padding: 16px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -186,13 +186,13 @@ export async function renderCandidateUpload(container) {
           <form id="confirm-fields-form" class="form-grid">
             ${["company_name", "candidate_name", "designation", "department", "work_location", "offer_code", "issue_date", "joining_date", "annual_ctc", "base_salary", "variable_comp", "joining_bonus"].map((k) => `
               <div class="form-group">
-                <label>${escapeHtml(k.replace(/_/g, " "))} (${Math.round((fmap[k]?.confidence || 0) * 100)}%)</label>
-                <input type="text" name="${k}" value="${escapeHtml(fmap[k]?.extracted_value || "")}" />
+                <label for="cf-${k}">${escapeHtml(k.replace(/_/g, " "))} (${Math.round((fmap[k]?.confidence || 0) * 100)}%)</label>
+                <input id="cf-${k}" type="text" name="${k}" value="${escapeHtml(fmap[k]?.extracted_value || "")}" />
               </div>
             `).join("")}
             <div style="grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
               <button class="btn btn-primary" type="submit">Save Confirmed Fields</button>
-              <select id="verify-org-select" style="max-width:280px;">
+              <select id="verify-org-select" aria-label="Select organization for issuer verification" style="max-width:280px;">
                 <option value="">Select Organization to Request Verification...</option>
                 ${orgs.items.map((o) => `<option value="${o.id}">${escapeHtml(o.name)} (${escapeHtml(o.email_domain)})</option>`).join("")}
               </select>
@@ -553,10 +553,10 @@ export async function renderCandidateCompensation(container, activeTab = "reques
                 ${offers.items.map((o) => `<option value="${o.id}">${escapeHtml(o.offer_code)} — ${escapeHtml(o.company_name)} (${escapeHtml(o.overall_status.replace(/_/g, " "))} · #${o.id})</option>`).join("")}
               </select>
             </div>
-            <div class="form-group"><label>Recipient Recruiter Email</label><input type="email" id="share-email" value="hr@vertex-digital.example" required /></div>
-            <div class="form-group"><label>Purpose</label><input type="text" id="share-purpose" placeholder="e.g., Competing offer verification" required minlength="5" /></div>
+            <div class="form-group"><label for="share-email">Recipient Recruiter Email</label><input type="email" id="share-email" value="hr@vertex-digital.example" required /></div>
+            <div class="form-group"><label for="share-purpose">Purpose</label><input type="text" id="share-purpose" placeholder="e.g., Competing offer verification" required minlength="5" /></div>
             <div class="form-group">
-              <label>Access Duration</label>
+              <label for="share-mode">Access Duration</label>
               <select id="share-mode"><option value="one_time">One-time access</option><option value="24h" selected>24-hour access</option><option value="7d">7-day access</option></select>
             </div>
             <div class="form-group">
@@ -664,7 +664,7 @@ export async function renderCandidateCompensation(container, activeTab = "reques
             </div>
           </div>
           <div class="form-group">
-            <label>Access Expiry</label>
+            <label for="custom-approve-mode">Access Expiry</label>
             <select id="custom-approve-mode">
               <option value="one_time">One-time view</option>
               <option value="24h" selected>24 hours</option>
@@ -900,13 +900,13 @@ export async function renderUserSecurity(container) {
     <div class="card">
       <h3 class="card-title" style="margin-bottom:12px;">Profile Management (${escapeHtml(me.email)} · ${statusBadge(me.role)})</h3>
       <form id="profile-update-form" class="form-grid">
-        <div class="form-group"><label>Full Name</label><input type="text" name="full_name" value="${escapeHtml(me.full_name || "")}" required /></div>
-        <div class="form-group"><label>Phone</label><input type="text" name="phone" value="${escapeHtml(prof.phone || "")}" /></div>
-        <div class="form-group"><label>Location</label><input type="text" name="location" value="${escapeHtml(prof.location || "")}" /></div>
-        <div class="form-group"><label>Current Designation</label><input type="text" name="current_designation" value="${escapeHtml(prof.current_designation || "")}" /></div>
-        <div class="form-group"><label>Headline</label><input type="text" name="headline" value="${escapeHtml(prof.headline || "")}" /></div>
-        <div class="form-group"><label>Years Experience</label><input type="number" step="0.5" min="0" name="years_experience" value="${escapeHtml(prof.years_experience ?? 0)}" /></div>
-        <div class="form-group" style="grid-column:1/-1;"><label>LinkedIn URL</label><input type="text" name="linkedin_url" value="${escapeHtml(prof.linkedin_url || "")}" /></div>
+        <div class="form-group"><label for="prof-full-name">Full Name</label><input id="prof-full-name" type="text" name="full_name" value="${escapeHtml(me.full_name || "")}" required /></div>
+        <div class="form-group"><label for="prof-phone">Phone</label><input id="prof-phone" type="text" name="phone" value="${escapeHtml(prof.phone || "")}" /></div>
+        <div class="form-group"><label for="prof-location">Location</label><input id="prof-location" type="text" name="location" value="${escapeHtml(prof.location || "")}" /></div>
+        <div class="form-group"><label for="prof-designation">Current Designation</label><input id="prof-designation" type="text" name="current_designation" value="${escapeHtml(prof.current_designation || "")}" /></div>
+        <div class="form-group"><label for="prof-headline">Headline</label><input id="prof-headline" type="text" name="headline" value="${escapeHtml(prof.headline || "")}" /></div>
+        <div class="form-group"><label for="prof-experience">Years Experience</label><input id="prof-experience" type="number" step="0.5" min="0" name="years_experience" value="${escapeHtml(prof.years_experience ?? 0)}" /></div>
+        <div class="form-group" style="grid-column:1/-1;"><label for="prof-linkedin">LinkedIn URL</label><input id="prof-linkedin" type="text" name="linkedin_url" value="${escapeHtml(prof.linkedin_url || "")}" /></div>
         <div style="grid-column:1/-1;"><button class="btn btn-primary" type="submit">Save Profile</button></div>
       </form>
     </div>

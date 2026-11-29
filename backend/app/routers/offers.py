@@ -276,12 +276,105 @@ def list_offers(
     return {"items": items}
 
 
+def _persist_uploaded_offer_and_doc(
+    conn,
+    *,
+    user: dict[str, Any],
+    offer_code: str,
+    candidate_name: str,
+    company_name: str,
+    designation: str,
+    fields_map: dict[str, str],
+    scan: dict[str, Any],
+    stored_name: str,
+    stored_path: str,
+    extracted_doc: dict[str, Any],
+    structured: list[dict[str, Any]],
+    now: str,
+) -> tuple[int, int]:
+    """Insert initial offer, version snapshot, document row, and batch-insert extracted fields."""
+    org = conn.execute("SELECT id FROM organizations WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL", (company_name,)).fetchone()
+    org_id = org["id"] if org else None
+
+    cur = conn.execute(
+        """
+        INSERT INTO offers
+            (offer_code, candidate_id, candidate_name, candidate_email, organization_id, company_name,
+             designation, department, work_location, issue_date, joining_date,
+             annual_ctc_enc, base_salary_enc, variable_comp_enc, joining_bonus_enc,
+             benefits_text, signatory_name, signatory_designation, company_contact,
+             source_type, overall_status, lifecycle_status, current_version, is_demo,
+             created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'candidate_upload',
+                'pending_issuer_verification', 'offered', 1, 0, ?, ?, ?)
+        """,
+        (
+            offer_code,
+            user["id"] if user["role"] == ROLE_CANDIDATE else None,
+            candidate_name,
+            fields_map.get("candidate_email") or user["email"],
+            org_id,
+            company_name,
+            designation,
+            fields_map.get("department") or "",
+            fields_map.get("work_location") or "",
+            fields_map.get("issue_date") or "",
+            fields_map.get("joining_date") or "",
+            encrypt_field(fields_map.get("annual_ctc") or ""),
+            encrypt_field(fields_map.get("base_salary") or ""),
+            encrypt_field(fields_map.get("variable_comp") or ""),
+            encrypt_field(fields_map.get("joining_bonus") or ""),
+            fields_map.get("benefits_text") or "",
+            fields_map.get("signatory_name") or "",
+            fields_map.get("signatory_designation") or "",
+            fields_map.get("company_contact") or "",
+            user["id"],
+            now,
+            now,
+        ),
+    )
+    offer_id = cur.lastrowid
+
+    conn.execute(
+        "INSERT INTO offer_versions (offer_id, version_number, snapshot_json, change_reason, changed_by, created_at) VALUES (?, 1, ?, 'Initial document upload & extraction', ?, ?)",
+        (offer_id, json.dumps(fields_map), user["id"], now),
+    )
+
+    norm_text = normalize_text(extracted_doc["raw_text"])
+    doc_cur = conn.execute(
+        """
+        INSERT INTO documents
+            (offer_id, uploaded_by, original_filename, stored_filename, storage_path, mime_type,
+             file_size, sha256_hash, page_count, extraction_method, raw_text, normalized_text,
+             metadata_json, malware_status, is_demo, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'clean', 0, ?)
+        """,
+        (
+            offer_id, user["id"], scan["safe_name"], stored_name, str(stored_path),
+            scan["actual_mime"], scan["file_size"], scan["sha256"], extracted_doc["page_count"],
+            extracted_doc["extraction_method"], extracted_doc["raw_text"], norm_text,
+            json.dumps(extracted_doc["metadata"]), now,
+        ),
+    )
+    doc_id = doc_cur.lastrowid
+
+    conn.executemany(
+        "INSERT INTO extracted_fields (document_id, offer_id, field_name, extracted_value, confirmed_value, confidence, extraction_source, is_user_corrected, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)",
+        [
+            (doc_id, offer_id, f["field_name"], f["extracted_value"], f["extracted_value"], f["confidence"], f["extraction_source"], now)
+            for f in structured
+        ],
+    )
+    return offer_id, doc_id
+
+
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 async def upload_offer_document(
     request: Request,
     file: UploadFile = File(...),
     user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
 ):
+    """Validate, securely store, extract structured fields, and analyze a candidate/HR uploaded offer document."""
     ip = request.client.host if request.client else "local"
     data = await file.read()
     scan = validate_and_scan_upload(file.filename or "offer.pdf", file.content_type, data)
@@ -308,76 +401,21 @@ async def upload_offer_document(
     offer_code = fields_map.get("offer_code") or f"UPLOAD-{uuid.uuid4().hex[:8].upper()}"
 
     with get_db() as conn:
-        org = conn.execute("SELECT id FROM organizations WHERE LOWER(name) = LOWER(?) AND deleted_at IS NULL", (company_name,)).fetchone()
-        org_id = org["id"] if org else None
-
-        cur = conn.execute(
-            """
-            INSERT INTO offers
-                (offer_code, candidate_id, candidate_name, candidate_email, organization_id, company_name,
-                 designation, department, work_location, issue_date, joining_date,
-                 annual_ctc_enc, base_salary_enc, variable_comp_enc, joining_bonus_enc,
-                 benefits_text, signatory_name, signatory_designation, company_contact,
-                 source_type, overall_status, lifecycle_status, current_version, is_demo,
-                 created_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'candidate_upload',
-                    'pending_issuer_verification', 'offered', 1, 0, ?, ?, ?)
-            """,
-            (
-                offer_code,
-                user["id"] if user["role"] == ROLE_CANDIDATE else None,
-                candidate_name,
-                fields_map.get("candidate_email") or user["email"],
-                org_id,
-                company_name,
-                designation,
-                fields_map.get("department") or "",
-                fields_map.get("work_location") or "",
-                fields_map.get("issue_date") or "",
-                fields_map.get("joining_date") or "",
-                encrypt_field(fields_map.get("annual_ctc") or ""),
-                encrypt_field(fields_map.get("base_salary") or ""),
-                encrypt_field(fields_map.get("variable_comp") or ""),
-                encrypt_field(fields_map.get("joining_bonus") or ""),
-                fields_map.get("benefits_text") or "",
-                fields_map.get("signatory_name") or "",
-                fields_map.get("signatory_designation") or "",
-                fields_map.get("company_contact") or "",
-                user["id"],
-                now,
-                now,
-            ),
+        offer_id, doc_id = _persist_uploaded_offer_and_doc(
+            conn,
+            user=user,
+            offer_code=offer_code,
+            candidate_name=candidate_name,
+            company_name=company_name,
+            designation=designation,
+            fields_map=fields_map,
+            scan=scan,
+            stored_name=stored_name,
+            stored_path=stored_path,
+            extracted_doc=extracted_doc,
+            structured=structured,
+            now=now,
         )
-        offer_id = cur.lastrowid
-
-        conn.execute(
-            "INSERT INTO offer_versions (offer_id, version_number, snapshot_json, change_reason, changed_by, created_at) VALUES (?, 1, ?, 'Initial document upload & extraction', ?, ?)",
-            (offer_id, json.dumps(fields_map), user["id"], now),
-        )
-
-        norm_text = normalize_text(extracted_doc["raw_text"])
-        doc_cur = conn.execute(
-            """
-            INSERT INTO documents
-                (offer_id, uploaded_by, original_filename, stored_filename, storage_path, mime_type,
-                 file_size, sha256_hash, page_count, extraction_method, raw_text, normalized_text,
-                 metadata_json, malware_status, is_demo, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'clean', 0, ?)
-            """,
-            (
-                offer_id, user["id"], scan["safe_name"], stored_name, str(stored_path),
-                scan["actual_mime"], scan["file_size"], scan["sha256"], extracted_doc["page_count"],
-                extracted_doc["extraction_method"], extracted_doc["raw_text"], norm_text,
-                json.dumps(extracted_doc["metadata"]), now,
-            ),
-        )
-        doc_id = doc_cur.lastrowid
-
-        for f in structured:
-            conn.execute(
-                "INSERT INTO extracted_fields (document_id, offer_id, field_name, extracted_value, confirmed_value, confidence, extraction_source, is_user_corrected, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)",
-                (doc_id, offer_id, f["field_name"], f["extracted_value"], f["extracted_value"], f["confidence"], f["extraction_source"], now),
-            )
 
     anomaly_res = analyze_offer_anomalies(
         fields_map,
@@ -638,10 +676,10 @@ def confirm_or_correct_fields(
         vals.append(offer_id)
         conn.execute(f"UPDATE offers SET {', '.join(set_parts)} WHERE id = ?", vals)
 
-        for fname, fval in updates.items():
-            conn.execute(
+        if updates:
+            conn.executemany(
                 "UPDATE extracted_fields SET confirmed_value = ?, is_user_corrected = 1, updated_at = ? WHERE offer_id = ? AND field_name = ?",
-                (str(fval), now, offer_id, fname),
+                [(str(fval), now, offer_id, fname) for fname, fval in updates.items()],
             )
 
         conn.execute(
@@ -892,12 +930,10 @@ def revoke_offer(
             "INSERT INTO offer_status_history (offer_id, status_type, previous_status, new_status, updated_by, reason, created_at) VALUES (?, 'lifecycle', ?, 'withdrawn', ?, ?, ?)",
             (offer_id, prev_life, user["id"], body.reason, now),
         )
-        creds = conn.execute("SELECT id FROM credentials WHERE offer_id = ?", (offer_id,)).fetchall()
-        for c in creds:
-            conn.execute(
-                "UPDATE credential_status SET status = 'revoked', revocation_reason = ?, updated_by = ?, updated_at = ? WHERE credential_id = ?",
-                (body.reason, user["id"], now, c["id"]),
-            )
+        conn.execute(
+            "UPDATE credential_status SET status = 'revoked', revocation_reason = ?, updated_by = ?, updated_at = ? WHERE credential_id IN (SELECT id FROM credentials WHERE offer_id = ?)",
+            (body.reason, user["id"], now, offer_id),
+        )
         if offer["candidate_id"]:
             create_notification(
                 user_id=offer["candidate_id"],
