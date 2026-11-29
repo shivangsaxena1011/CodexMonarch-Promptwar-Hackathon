@@ -108,6 +108,19 @@ code, .mono { font-family: var(--mono); font-size: 0.84em; }
   outline: 2px solid var(--emerald);
   outline-offset: 2px;
 }
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  background: var(--emerald);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.skip-link:focus { left: 12px; }
 
 /* Top Navigation Bar */
 .topbar {

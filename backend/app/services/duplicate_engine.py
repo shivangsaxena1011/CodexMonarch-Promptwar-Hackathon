@@ -13,6 +13,19 @@ from app.core.database import get_db
 from app.core.security import decrypt_field, utc_now_iso
 
 
+def redact_duplicate_matches(matches: list[dict[str, Any]], user_role: str) -> list[dict[str, Any]]:
+    """Strip other candidates' PII/filenames from duplicate signals for non-privileged roles."""
+    if user_role in ("investigator", "super_admin"):
+        return matches
+    cleaned: list[dict[str, Any]] = []
+    for m in matches:
+        item = dict(m)
+        item.pop("matched_candidate", None)
+        item.pop("matched_filename", None)
+        cleaned.append(item)
+    return cleaned
+
+
 def normalize_text(text: str) -> str:
     """Layer 2 normalization: lowercase, collapse whitespace/line breaks, strip nonessential punctuation."""
     t = (text or "").lower()

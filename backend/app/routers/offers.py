@@ -35,7 +35,7 @@ from app.services.document_engine import (
     store_private_file,
     validate_and_scan_upload,
 )
-from app.services.duplicate_engine import normalize_text, run_duplicate_and_conflict_analysis
+from app.services.duplicate_engine import normalize_text, redact_duplicate_matches, run_duplicate_and_conflict_analysis
 from app.services.pdf_generator import generate_offer_pdf
 
 router = APIRouter(prefix="/offers", tags=["Offers"])
@@ -490,11 +490,7 @@ def get_offer(offer_id: int, request: Request, user: dict = Depends(get_current_
     if check_dict:
         check_dict["anomalies"] = json.loads(check_dict.pop("anomalies_json", "[]"))
         raw_matches = json.loads(check_dict.pop("duplicate_matches_json", "[]"))
-        if user["role"] not in (ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN):
-            for m in raw_matches:
-                m.pop("matched_candidate", None)
-                m.pop("matched_filename", None)
-        check_dict["duplicate_matches"] = raw_matches
+        check_dict["duplicate_matches"] = redact_duplicate_matches(raw_matches, user["role"])
 
     explanation = _build_verification_explanation(
         overall_status=offer["overall_status"],

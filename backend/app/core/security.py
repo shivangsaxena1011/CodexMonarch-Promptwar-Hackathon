@@ -87,9 +87,19 @@ _rate_buckets: dict[str, list[float]] = defaultdict(list)
 _failed_logins: dict[str, list[float]] = defaultdict(list)
 
 
+def _prune_buckets(store: dict[str, list[float]], cutoff: float) -> None:
+    """Bound in-memory throttle map growth by evicting expired keys."""
+    if len(store) < 2000:
+        return
+    stale = [k for k, ts in store.items() if not ts or ts[-1] <= cutoff]
+    for k in stale:
+        store.pop(k, None)
+
+
 def check_rate_limit(key: str, max_requests: int = 120, window_seconds: int = 60) -> None:
     now = time.time()
     cutoff = now - window_seconds
+    _prune_buckets(_rate_buckets, cutoff)
     bucket = [t for t in _rate_buckets[key] if t > cutoff]
     if len(bucket) >= max_requests:
         _rate_buckets[key] = bucket
@@ -104,6 +114,7 @@ def check_rate_limit(key: str, max_requests: int = 120, window_seconds: int = 60
 def check_login_throttle(identifier: str) -> None:
     now = time.time()
     cutoff = now - (LOGIN_LOCKOUT_MINUTES * 60)
+    _prune_buckets(_failed_logins, cutoff)
     attempts = [t for t in _failed_logins[identifier] if t > cutoff]
     _failed_logins[identifier] = attempts
     if len(attempts) >= MAX_LOGIN_ATTEMPTS:

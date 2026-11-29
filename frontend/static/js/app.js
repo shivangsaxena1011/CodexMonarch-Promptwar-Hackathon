@@ -135,6 +135,7 @@ async function renderApp() {
 
   const showSidebar = Boolean(currentUser && !isPublicRoute);
   const topbarHtml = `
+    <a href="#view-root" class="skip-link" id="skip-to-main">Skip to main content</a>
     <header class="topbar">
       <div class="topbar-left">
         ${showSidebar ? `<button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle navigation" aria-expanded="false">☰</button>` : ""}
@@ -169,10 +170,10 @@ async function renderApp() {
         <aside class="sidebar" id="app-sidebar" aria-label="Role navigation">
           ${items.map((it) => it.section
             ? `<div class="sidebar-section">${escapeHtml(it.section)}</div>`
-            : `<button type="button" class="side-item ${hash === it.path ? "active" : ""}" data-path="${it.path}">${escapeHtml(it.label)}</button>`
+            : `<button type="button" class="side-item ${hash === it.path ? "active" : ""}" ${hash === it.path ? 'aria-current="page"' : ""} data-path="${it.path}">${escapeHtml(it.label)}</button>`
           ).join("")}
         </aside>
-        <main class="main-content" id="view-root">${renderSkeleton(5)}</main>
+        <main class="main-content" id="view-root" tabindex="-1">${renderSkeleton(5)}</main>
       </div>
     `;
     const sidebarEl = document.getElementById("app-sidebar");
@@ -190,7 +191,11 @@ async function renderApp() {
       };
     });
   } else {
-    appEl.innerHTML = `${topbarHtml}<main id="view-root">${renderSkeleton(4)}</main>`;
+    appEl.innerHTML = `${topbarHtml}<main id="view-root" tabindex="-1">${renderSkeleton(4)}</main>`;
+  }
+  const skipEl = document.getElementById("skip-to-main");
+  if (skipEl) {
+    skipEl.onclick = (e) => { e.preventDefault(); document.getElementById("view-root")?.focus(); };
   }
 
   document.getElementById("brand-home").onclick = () => navigate(currentUser ? defaultHomeForRole(currentUser.role) : "/");

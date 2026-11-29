@@ -63,30 +63,32 @@ def seed_demo_data() -> dict:
             )
 
         # 2 Fictional Demo Colleges (proves strict college-level isolation)
-        inst1_id = conn.execute(
+        inst1 = conn.execute("SELECT id FROM institutions WHERE code = 'OIST-DEMO'").fetchone()
+        inst1_id = inst1["id"] if inst1 else conn.execute(
             "INSERT INTO institutions (name, code, city, allow_comp_analytics, is_demo, created_at) VALUES ('Oriental Institute of Tech (Demo)', 'OIST-DEMO', 'Bhopal', 1, 1, ?)",
             (now,),
         ).lastrowid
-        inst2_id = conn.execute(
+        inst2 = conn.execute("SELECT id FROM institutions WHERE code = 'APEX-DEMO'").fetchone()
+        inst2_id = inst2["id"] if inst2 else conn.execute(
             "INSERT INTO institutions (name, code, city, allow_comp_analytics, is_demo, created_at) VALUES ('Apex Engineering College (Demo)', 'APEX-DEMO', 'Pune', 1, 1, ?)",
             (now,),
         ).lastrowid
 
         # Map Coordinators & Students to their respective colleges
         conn.execute(
-            "INSERT INTO institution_members (institution_id, user_id, member_role, is_active, created_at) VALUES (?, ?, 'placement_coordinator', 1, ?)",
+            "INSERT OR IGNORE INTO institution_members (institution_id, user_id, member_role, is_active, created_at) VALUES (?, ?, 'placement_coordinator', 1, ?)",
             (inst1_id, user_ids["coordinator@oist-demo.edu.example"], now),
         )
         conn.execute(
-            "INSERT INTO institution_members (institution_id, user_id, member_role, is_active, created_at) VALUES (?, ?, 'placement_coordinator', 1, ?)",
+            "INSERT OR IGNORE INTO institution_members (institution_id, user_id, member_role, is_active, created_at) VALUES (?, ?, 'placement_coordinator', 1, ?)",
             (inst2_id, user_ids["coordinator@apex-demo.edu.example"], now),
         )
         conn.execute(
-            "INSERT INTO institution_members (institution_id, user_id, member_role, student_roll_no, branch, graduation_year, comp_visibility_consent, is_active, created_at) VALUES (?, ?, 'student', 'OIST2026CS001', 'CSE', 2026, 1, 1, ?)",
+            "INSERT OR IGNORE INTO institution_members (institution_id, user_id, member_role, student_roll_no, branch, graduation_year, comp_visibility_consent, is_active, created_at) VALUES (?, ?, 'student', 'OIST2026CS001', 'CSE', 2026, 1, 1, ?)",
             (inst1_id, user_ids["candidate@demo.offertrust.local"], now),
         )
         conn.execute(
-            "INSERT INTO institution_members (institution_id, user_id, member_role, student_roll_no, branch, graduation_year, comp_visibility_consent, is_active, created_at) VALUES (?, ?, 'student', 'OIST2026CS002', 'CSE', 2026, 0, 1, ?)",
+            "INSERT OR IGNORE INTO institution_members (institution_id, user_id, member_role, student_roll_no, branch, graduation_year, comp_visibility_consent, is_active, created_at) VALUES (?, ?, 'student', 'OIST2026CS002', 'CSE', 2026, 0, 1, ?)",
             (inst1_id, user_ids["candidate2@demo.offertrust.local"], now),
         )
 
@@ -98,19 +100,23 @@ def seed_demo_data() -> dict:
         ]
         org_ids: dict[str, int] = {}
         for name, legal, web, dom, desc, reg, vstat, dv, lr in orgs_spec:
-            oid = conn.execute(
-                "INSERT INTO organizations (name, legal_entity_name, official_website, email_domain, business_description, registration_reference, verification_status, domain_verified, legal_reviewed, is_demo, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
-                (name, legal, web, dom, desc, reg, vstat, dv, lr, user_ids["admin@northstar-tech.example"], now, now),
-            ).lastrowid
+            existing_org = conn.execute("SELECT id FROM organizations WHERE email_domain = ?", (dom,)).fetchone()
+            if existing_org:
+                oid = existing_org["id"]
+            else:
+                oid = conn.execute(
+                    "INSERT INTO organizations (name, legal_entity_name, official_website, email_domain, business_description, registration_reference, verification_status, domain_verified, legal_reviewed, is_demo, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+                    (name, legal, web, dom, desc, reg, vstat, dv, lr, user_ids["admin@northstar-tech.example"], now, now),
+                ).lastrowid
+                conn.execute(
+                    "INSERT INTO organization_domains (organization_id, domain, challenge_token, txt_record_host, txt_record_value, status, verified_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (oid, dom, f"offertrust-verify=demo-{oid}", f"_offertrust.{dom}", f"offertrust-verify=demo-{oid}", "verified" if dv else "pending", now if dv else None, now),
+                )
             org_ids[name] = oid
-            conn.execute(
-                "INSERT INTO organization_domains (organization_id, domain, challenge_token, txt_record_host, txt_record_value, status, verified_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (oid, dom, f"offertrust-verify=demo-{oid}", f"_offertrust.{dom}", f"offertrust-verify=demo-{oid}", "verified" if dv else "pending", now if dv else None, now),
-            )
 
-        conn.execute("INSERT INTO organization_members (organization_id, user_id, role, permissions_json, is_authorized_signatory, is_active, created_at) VALUES (?, ?, 'company_admin', '{\"can_manage_members\":true,\"can_issue\":true,\"can_attest\":true}', 1, 1, ?)", (org_ids["Northstar Technologies"], user_ids["admin@northstar-tech.example"], now))
-        conn.execute("INSERT INTO organization_members (organization_id, user_id, role, permissions_json, is_authorized_signatory, is_active, created_at) VALUES (?, ?, 'hr', '{\"can_issue\":true,\"can_attest\":true}', 1, 1, ?)", (org_ids["Northstar Technologies"], user_ids["hr@northstar-tech.example"], now))
-        conn.execute("INSERT INTO organization_members (organization_id, user_id, role, permissions_json, is_authorized_signatory, is_active, created_at) VALUES (?, ?, 'hr', '{\"can_issue\":true,\"can_attest\":true}', 1, 1, ?)", (org_ids["Vertex Digital Systems"], user_ids["hr@vertex-digital.example"], now))
+        conn.execute("INSERT OR IGNORE INTO organization_members (organization_id, user_id, role, permissions_json, is_authorized_signatory, is_active, created_at) VALUES (?, ?, 'company_admin', '{\"can_manage_members\":true,\"can_issue\":true,\"can_attest\":true}', 1, 1, ?)", (org_ids["Northstar Technologies"], user_ids["admin@northstar-tech.example"], now))
+        conn.execute("INSERT OR IGNORE INTO organization_members (organization_id, user_id, role, permissions_json, is_authorized_signatory, is_active, created_at) VALUES (?, ?, 'hr', '{\"can_issue\":true,\"can_attest\":true}', 1, 1, ?)", (org_ids["Northstar Technologies"], user_ids["hr@northstar-tech.example"], now))
+        conn.execute("INSERT OR IGNORE INTO organization_members (organization_id, user_id, role, permissions_json, is_authorized_signatory, is_active, created_at) VALUES (?, ?, 'hr', '{\"can_issue\":true,\"can_attest\":true}', 1, 1, ?)", (org_ids["Vertex Digital Systems"], user_ids["hr@vertex-digital.example"], now))
 
     cand1 = user_ids["candidate@demo.offertrust.local"]
     cand2 = user_ids["candidate2@demo.offertrust.local"]
@@ -352,10 +358,24 @@ def reset_demo_data(*, confirm: bool = False) -> dict:
 
         if demo_org_ids:
             ph = ",".join("?" for _ in demo_org_ids)
-            conn.execute(f"DELETE FROM organization_invitations WHERE organization_id IN ({ph})", demo_org_ids)
-            conn.execute(f"DELETE FROM organization_members WHERE organization_id IN ({ph})", demo_org_ids)
-            conn.execute(f"DELETE FROM organization_domains WHERE organization_id IN ({ph})", demo_org_ids)
-            conn.execute(f"DELETE FROM organizations WHERE id IN ({ph})", demo_org_ids)
+            ref_orgs = {
+                r[0]
+                for r in conn.execute(
+                    f"SELECT DISTINCT organization_id FROM offers WHERE organization_id IN ({ph}) "
+                    f"UNION SELECT DISTINCT organization_id FROM fraud_reports WHERE organization_id IN ({ph}) "
+                    f"UNION SELECT DISTINCT recipient_org_id FROM consent_grants WHERE recipient_org_id IN ({ph}) "
+                    f"UNION SELECT DISTINCT organization_id FROM credentials WHERE organization_id IN ({ph})",
+                    demo_org_ids * 4,
+                ).fetchall()
+                if r[0] is not None
+            }
+            del_orgs = [oid for oid in demo_org_ids if oid not in ref_orgs]
+            if del_orgs:
+                oph = ",".join("?" for _ in del_orgs)
+                conn.execute(f"DELETE FROM organization_invitations WHERE organization_id IN ({oph})", del_orgs)
+                conn.execute(f"DELETE FROM organization_members WHERE organization_id IN ({oph})", del_orgs)
+                conn.execute(f"DELETE FROM organization_domains WHERE organization_id IN ({oph})", del_orgs)
+                conn.execute(f"DELETE FROM organizations WHERE id IN ({oph})", del_orgs)
 
         if demo_inst_ids:
             ph = ",".join("?" for _ in demo_inst_ids)
@@ -368,12 +388,15 @@ def reset_demo_data(*, confirm: bool = False) -> dict:
             conn.execute(f"DELETE FROM password_reset_tokens WHERE user_id IN ({ph})", demo_user_ids)
             conn.execute(f"DELETE FROM user_sessions WHERE user_id IN ({ph})", demo_user_ids)
             conn.execute(f"DELETE FROM user_profiles WHERE user_id IN ({ph})", demo_user_ids)
-            # Preserve demo user rows referenced by append-only audit_events or security_events
+            # Delete demo user rows only if no non-demo or append-only FK references them
             for uid in demo_user_ids:
-                ref_audit = conn.execute("SELECT 1 FROM audit_events WHERE actor_id = ? LIMIT 1", (uid,)).fetchone()
-                ref_sec = conn.execute("SELECT 1 FROM security_events WHERE user_id = ? LIMIT 1", (uid,)).fetchone()
-                if not ref_audit and not ref_sec:
+                conn.execute("SAVEPOINT sp_del_demo_user")
+                try:
                     conn.execute("DELETE FROM users WHERE id = ?", (uid,))
+                    conn.execute("RELEASE SAVEPOINT sp_del_demo_user")
+                except Exception:
+                    conn.execute("ROLLBACK TO SAVEPOINT sp_del_demo_user")
+                    conn.execute("RELEASE SAVEPOINT sp_del_demo_user")
 
     log_audit_event(action="demo_environment_reset", target_resource="system", result="success")
     return seed_demo_data()

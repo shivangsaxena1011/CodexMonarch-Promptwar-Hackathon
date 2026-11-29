@@ -196,6 +196,31 @@ class OfferTrustAuditGapsSuite(unittest.TestCase):
         self.assertEqual(det.status_code, 200)
         self.assertTrue(any(n["note_type"] == "party_response" for n in det.json()["notes"]))
 
+    def test_05_demo_reset_preserves_non_demo_users(self) -> None:
+        from app.core.database import get_db
+        from app.services.seed_demo import reset_demo_data
+
+        # Create a non-demo candidate account
+        reg = self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "real.user.preserved@example.com",
+                "password": "OfferTrust!Real2026",
+                "full_name": "Real User",
+                "role": "candidate",
+            },
+        )
+        self.assertEqual(reg.status_code, 201, reg.text)
+        self.client.cookies.clear()
+
+        # Reset demo data and verify non-demo user survives while demo data is re-seeded
+        res = reset_demo_data(confirm=True)
+        self.assertEqual(res["status"], "seeded")
+        with get_db() as conn:
+            u = conn.execute("SELECT id, is_demo FROM users WHERE email = 'real.user.preserved@example.com'").fetchone()
+            self.assertIsNotNone(u)
+            self.assertEqual(u["is_demo"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

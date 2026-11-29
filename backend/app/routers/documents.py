@@ -13,7 +13,7 @@ from app.core.security import (
     ROLE_SUPER_ADMIN,
     get_current_user,
 )
-from app.services.duplicate_engine import compare_two_documents
+from app.services.duplicate_engine import compare_two_documents, redact_duplicate_matches
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -69,16 +69,11 @@ def list_duplicate_signals(user: dict = Depends(get_current_user)):
             ).fetchall()
 
     items = []
-    is_priv = user["role"] in (ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN)
     for r in rows:
         d = dict(r)
         d["anomalies"] = json.loads(d.pop("anomalies_json", "[]"))
         matches = json.loads(d.pop("duplicate_matches_json", "[]"))
-        if not is_priv:
-            for m in matches:
-                m.pop("matched_candidate", None)
-                m.pop("matched_filename", None)
-        d["duplicate_matches"] = matches
+        d["duplicate_matches"] = redact_duplicate_matches(matches, user["role"])
         items.append(d)
     return {"items": items}
 
@@ -134,9 +129,5 @@ def get_document_analysis(document_id: int, request: Request, user: dict = Depen
     d = dict(vc)
     d["anomalies"] = json.loads(d.pop("anomalies_json", "[]"))
     matches = json.loads(d.pop("duplicate_matches_json", "[]"))
-    if user["role"] not in (ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN):
-        for m in matches:
-            m.pop("matched_candidate", None)
-            m.pop("matched_filename", None)
-    d["duplicate_matches"] = matches
+    d["duplicate_matches"] = redact_duplicate_matches(matches, user["role"])
     return d
