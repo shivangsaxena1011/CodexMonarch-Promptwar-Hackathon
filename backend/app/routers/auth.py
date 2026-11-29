@@ -67,7 +67,8 @@ class ProfileUpdateRequest(BaseModel):
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(body: RegisterRequest, request: Request, response: Response):
+def register(body: RegisterRequest, request: Request, response: Response) -> dict[str, Any]:
+    """Register a new candidate, HR, or placement account with scrypt password hashing and session token."""
     ip = request.client.host if request.client else "local"
     check_rate_limit(f"register:{ip}", max_requests=40, window_seconds=60)
 
@@ -129,7 +130,8 @@ def register(body: RegisterRequest, request: Request, response: Response):
 
 
 @router.post("/login")
-def login(body: LoginRequest, request: Request, response: Response):
+def login(body: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
+    """Authenticate user credentials with brute-force throttling, setting HttpOnly session cookie."""
     ip = request.client.host if request.client else "local"
     email = body.email.strip().lower()
     throttle_key = f"{email}:{ip}"
@@ -185,7 +187,8 @@ def login(body: LoginRequest, request: Request, response: Response):
 
 
 @router.post("/logout")
-def logout(response: Response, user: dict = Depends(get_current_user)):
+def logout(response: Response, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Invalidate current active session and clear client-side session cookie."""
     with get_db() as conn:
         conn.execute("UPDATE user_sessions SET revoked_at = ? WHERE id = ?", (utc_now_iso(), user["session_id"]))
     response.delete_cookie(SESSION_COOKIE_NAME)
@@ -194,7 +197,8 @@ def logout(response: Response, user: dict = Depends(get_current_user)):
 
 
 @router.get("/me")
-def me(user: dict = Depends(get_current_user)):
+def me(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Return profile details, active organizational roles, and unread notification counts."""
     with get_db() as conn:
         profile = conn.execute("SELECT * FROM user_profiles WHERE user_id = ?", (user["id"],)).fetchone()
         unread = conn.execute("SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND is_read = 0", (user["id"],)).fetchone()["c"]
@@ -202,7 +206,8 @@ def me(user: dict = Depends(get_current_user)):
 
 
 @router.put("/profile")
-def update_profile(body: ProfileUpdateRequest, user: dict = Depends(get_current_user)):
+def update_profile(body: ProfileUpdateRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Update profile metadata (phone, location, headline, experience, LinkedIn)."""
     now = utc_now_iso()
     with get_db() as conn:
         if body.full_name:
@@ -227,7 +232,7 @@ def update_profile(body: ProfileUpdateRequest, user: dict = Depends(get_current_
 
 
 @router.post("/password-reset/request")
-def request_password_reset(body: PasswordResetRequestInit, request: Request):
+def request_password_reset(body: PasswordResetRequestInit, request: Request) -> dict[str, Any]:
     """Issue a random, time-limited (15m), single-use password reset token."""
     ip = request.client.host if request.client else "local"
     check_rate_limit(f"pwreset_req:{ip}", max_requests=10, window_seconds=60)
@@ -251,7 +256,7 @@ def request_password_reset(body: PasswordResetRequestInit, request: Request):
 
 
 @router.post("/password-reset")
-def password_reset(body: PasswordResetRequest, request: Request):
+def password_reset(body: PasswordResetRequest, request: Request) -> dict[str, Any]:
     """Complete password reset using a valid, unexpired, single-use reset token."""
     ip = request.client.host if request.client else "local"
     check_rate_limit(f"pwreset:{ip}", max_requests=10, window_seconds=60)
@@ -276,21 +281,24 @@ def password_reset(body: PasswordResetRequest, request: Request):
 
 
 @router.get("/notifications")
-def list_notifications(user: dict = Depends(get_current_user)):
+def list_notifications(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Fetch recent notifications for the authenticated user."""
     with get_db() as conn:
         rows = conn.execute("SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 60", (user["id"],)).fetchall()
     return {"items": [dict(r) for r in rows]}
 
 
 @router.post("/notifications/{notif_id}/read")
-def mark_notification_read(notif_id: int, user: dict = Depends(get_current_user)):
+def mark_notification_read(notif_id: int, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Mark a single targeted notification as read."""
     with get_db() as conn:
         conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?", (notif_id, user["id"]))
     return {"status": "read"}
 
 
 @router.post("/notifications/read-all")
-def mark_all_notifications_read(user: dict = Depends(get_current_user)):
+def mark_all_notifications_read(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Mark all unread notifications for the user as read."""
     with get_db() as conn:
         conn.execute("UPDATE notifications SET is_read = 1 WHERE user_id = ?", (user["id"],))
     return {"status": "all_read"}

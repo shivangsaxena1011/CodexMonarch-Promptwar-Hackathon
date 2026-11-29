@@ -1,6 +1,8 @@
 """Module J: Security Centre, Sessions, Users Admin, and Append-Only Audit Logs (/api/v1/security & /api/v1/audit)."""
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.audit import log_audit_event
@@ -17,7 +19,8 @@ router = APIRouter(tags=["Security & Audit"])
 
 
 @router.get("/security/events")
-def list_security_events(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
+def list_security_events(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """Retrieve system security events and failed authorization telemetry for Super Admins."""
     with get_db() as conn:
         rows = conn.execute(
             """
@@ -31,7 +34,8 @@ def list_security_events(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
 
 
 @router.get("/security/sessions")
-def list_my_sessions(user: dict = Depends(get_current_user)):
+def list_my_sessions(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List active and historical authenticated sessions for the current user."""
     with get_db() as conn:
         rows = conn.execute(
             "SELECT id, ip_address, user_agent, created_at, expires_at, revoked_at FROM user_sessions WHERE user_id = ? ORDER BY id DESC LIMIT 20",
@@ -41,7 +45,8 @@ def list_my_sessions(user: dict = Depends(get_current_user)):
 
 
 @router.post("/security/sessions/{session_id}/revoke")
-def revoke_session(session_id: int, user: dict = Depends(get_current_user)):
+def revoke_session(session_id: int, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Immediately terminate an active user session."""
     with get_db() as conn:
         cur = conn.execute(
             "UPDATE user_sessions SET revoked_at = ? WHERE id = ? AND user_id = ?",
@@ -53,7 +58,8 @@ def revoke_session(session_id: int, user: dict = Depends(get_current_user)):
 
 
 @router.get("/security/users")
-def list_all_users(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
+def list_all_users(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """Super Admin user management directory listing active status and MFA state."""
     with get_db() as conn:
         rows = conn.execute(
             "SELECT id, email, full_name, role, is_active, mfa_enabled, is_demo, created_at FROM users WHERE deleted_at IS NULL ORDER BY id ASC"
@@ -62,7 +68,8 @@ def list_all_users(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
 
 
 @router.post("/security/users/{target_user_id}/toggle")
-def toggle_user_active(target_user_id: int, user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
+def toggle_user_active(target_user_id: int, user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """Toggle a user's active/deactivated state with audit trail logging."""
     if target_user_id == user["id"]:
         raise HTTPException(status_code=400, detail="Cannot deactivate your own Super Admin account.")
     with get_db() as conn:
@@ -76,7 +83,8 @@ def toggle_user_active(target_user_id: int, user: dict = Depends(require_roles(R
 
 
 @router.get("/audit/events")
-def list_audit_events(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN, ROLE_COMPANY_ADMIN))):
+def list_audit_events(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN, ROLE_COMPANY_ADMIN))) -> dict[str, Any]:
+    """List append-only audit trail logs for compliance and administrative oversight."""
     with get_db() as conn:
         if user["role"] == ROLE_SUPER_ADMIN:
             rows = conn.execute(

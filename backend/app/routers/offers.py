@@ -150,6 +150,7 @@ def _build_verification_explanation(
     company_comparisons: Optional[list[dict[str, Any]]] = None,
     has_required_fields: bool = True,
 ) -> dict[str, Any]:
+    """Assemble clear, human-understandable verification explanation detailing exactly what was checked, matched, and unverified."""
     what_was_checked = [
         "File signature (magic bytes), extension, size ceiling, and active-content/malware scan",
         "SHA-256 cryptographic file hash & 6-layer exact/near-duplicate fingerprint analysis",
@@ -219,7 +220,8 @@ def list_offers(
     sort_by: Optional[str] = None,
     q: Optional[str] = None,
     user: dict = Depends(get_current_user),
-):
+) -> dict[str, Any]:
+    """List offers scoped by candidate ownership, organization membership, or admin role with filtering and sorting."""
     if user["role"] == ROLE_PLACEMENT_COORDINATOR:
         log_security_event(
             event_type="coordinator_raw_offers_blocked",
@@ -373,7 +375,7 @@ async def upload_offer_document(
     request: Request,
     file: UploadFile = File(...),
     user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """Validate, securely store, extract structured fields, and analyze a candidate/HR uploaded offer document."""
     ip = request.client.host if request.client else "local"
     data = await file.read()
@@ -503,7 +505,8 @@ async def upload_offer_document(
 
 
 @router.get("/{offer_id}")
-def get_offer(offer_id: int, request: Request, user: dict = Depends(get_current_user)):
+def get_offer(offer_id: int, request: Request, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Retrieve complete offer record including extracted fields, verification checks, versions, and audit history."""
     with get_db() as conn:
         offer = conn.execute("SELECT * FROM offers WHERE id = ? AND deleted_at IS NULL", (offer_id,)).fetchone()
         if not offer:
@@ -560,7 +563,7 @@ def update_offer_lifecycle(
     body: LifecycleUpdateBody,
     request: Request,
     user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """
     Update Offer Lifecycle Status (strictly separate from Verification Status):
     Offered | Accepted | Declined | Withdrawn | Joined.
@@ -629,7 +632,8 @@ def confirm_or_correct_fields(
     body: ConfirmFieldsRequest,
     request: Request,
     user: dict = Depends(get_current_user),
-):
+) -> dict[str, Any]:
+    """Candidate or HR confirms or corrects extracted offer fields, triggering snapshot version creation."""
     now = utc_now_iso()
     with get_db() as conn:
         offer = conn.execute("SELECT * FROM offers WHERE id = ? AND deleted_at IS NULL", (offer_id,)).fetchone()
@@ -692,7 +696,8 @@ def confirm_or_correct_fields(
 
 
 @router.post("/{offer_id}/analyze")
-def reanalyze_offer(offer_id: int, request: Request, user: dict = Depends(get_current_user)):
+def reanalyze_offer(offer_id: int, request: Request, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Re-run deterministic anomaly detection and multi-layer duplicate checks on an offer document."""
     with get_db() as conn:
         offer = conn.execute("SELECT * FROM offers WHERE id = ? AND deleted_at IS NULL", (offer_id,)).fetchone()
         if not offer:
@@ -758,7 +763,8 @@ def request_issuer_verification(
     body: RequestVerificationBody,
     request: Request,
     user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Candidate initiates independent issuer verification workflow directed to target registered organization."""
     now = utc_now_iso()
     with get_db() as conn:
         offer = conn.execute("SELECT * FROM offers WHERE id = ? AND deleted_at IS NULL", (offer_id,)).fetchone()
@@ -806,7 +812,7 @@ def hr_issue_offer(
     body: HRIssueOfferRequest,
     request: Request,
     user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """Module C + PromptWars Req 5: HR issues official offer, preventing duplicate offer IDs within the same organization."""
     assert_org_membership(user, body.organization_id, request)
     now = utc_now_iso()
@@ -894,7 +900,8 @@ def hr_issue_offer(
 
 
 @router.get("/{offer_id}/versions")
-def get_offer_versions(offer_id: int, request: Request, user: dict = Depends(get_current_user)):
+def get_offer_versions(offer_id: int, request: Request, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Retrieve historical snapshot versions and field-level change history for an offer."""
     with get_db() as conn:
         offer = conn.execute("SELECT * FROM offers WHERE id = ?", (offer_id,)).fetchone()
         if not offer:
@@ -910,7 +917,8 @@ def revoke_offer(
     body: RevokeOfferBody,
     request: Request,
     user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """HR revokes an offer and marks its cryptographic verification credential revoked."""
     now = utc_now_iso()
     with get_db() as conn:
         offer = conn.execute("SELECT * FROM offers WHERE id = ?", (offer_id,)).fetchone()
@@ -946,7 +954,8 @@ def revoke_offer(
 
 
 @router.get("/{offer_id}/download-pdf")
-def download_offer_pdf(offer_id: int, request: Request, user: dict = Depends(get_current_user)):
+def download_offer_pdf(offer_id: int, request: Request, user: dict = Depends(get_current_user)) -> FileResponse:
+    """Download official PDF document for an offer, dynamically regenerating it if not cached."""
     with get_db() as conn:
         offer = conn.execute("SELECT * FROM offers WHERE id = ?", (offer_id,)).fetchone()
         if not offer:

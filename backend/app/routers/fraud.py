@@ -86,7 +86,8 @@ class ResolveAppealBody(BaseModel):
 
 
 @router.get("/reports")
-def list_fraud_reports(user: dict = Depends(get_current_user)):
+def list_fraud_reports(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List fraud reports accessible to the current user with investigation linkages."""
     with get_db() as conn:
         if user["role"] in (ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN):
             rows = conn.execute(
@@ -113,7 +114,7 @@ def list_fraud_reports(user: dict = Depends(get_current_user)):
 
 
 @router.post("/reports", status_code=status.HTTP_201_CREATED)
-def submit_fraud_report(body: SubmitFraudReportBody, user: dict = Depends(get_current_user)):
+def submit_fraud_report(body: SubmitFraudReportBody, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """Submit a fraud allegation into private investigation — NEVER creates a public blacklist automatically."""
     cat = body.category.strip().lower()
     if cat not in FRAUD_CATEGORIES:
@@ -160,7 +161,8 @@ def submit_fraud_report(body: SubmitFraudReportBody, user: dict = Depends(get_cu
 
 
 @router.get("/reports/{report_id}")
-def get_fraud_report(report_id: int, user: dict = Depends(get_current_user)):
+def get_fraud_report(report_id: int, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Retrieve full details of a fraud report including linked evidence, notes, and decisions."""
     with get_db() as conn:
         rep = conn.execute("SELECT * FROM fraud_reports WHERE id = ?", (report_id,)).fetchone()
         if not rep:
@@ -187,7 +189,7 @@ class ClarificationBody(BaseModel):
 
 
 @router.post("/reports/{report_id}/clarification", status_code=status.HTTP_201_CREATED)
-def submit_party_clarification(report_id: int, body: ClarificationBody, user: dict = Depends(get_current_user)):
+def submit_party_clarification(report_id: int, body: ClarificationBody, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """Allow reporter or investigator to record a party explanation / clarification on the investigation."""
     now = utc_now_iso()
     with get_db() as conn:
@@ -213,7 +215,8 @@ async def upload_report_evidence(
     evidence_type: str = Form("document"),
     file: UploadFile = File(...),
     user: dict = Depends(get_current_user),
-):
+) -> dict[str, Any]:
+    """Upload cryptographic evidence file attached to a fraud report with SHA-256 integrity scan."""
     with get_db() as conn:
         rep = conn.execute("SELECT * FROM fraud_reports WHERE id = ?", (report_id,)).fetchone()
         if not rep:
@@ -242,7 +245,8 @@ async def upload_report_evidence(
 
 
 @router.get("/investigations")
-def list_investigations(user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))):
+def list_investigations(user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """List all ongoing and past fraud investigations for assigned investigators and super admins."""
     with get_db() as conn:
         rows = conn.execute(
             """
@@ -260,7 +264,8 @@ def list_investigations(user: dict = Depends(require_roles(ROLE_INVESTIGATOR, RO
 
 
 @router.get("/investigations/{investigation_id}")
-def get_investigation_detail(investigation_id: int, user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))):
+def get_investigation_detail(investigation_id: int, user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """Retrieve complete dossier for an active investigation including notes, decisions, and appeals."""
     with get_db() as conn:
         inv = conn.execute(
             "SELECT i.*, fr.report_uid, fr.category, fr.description, fr.organization_name, fr.suspected_domain, fr.suspected_recruiter, fr.related_offer_id, fr.reporter_id FROM investigations i JOIN fraud_reports fr ON fr.id = i.report_id WHERE i.id = ?",
@@ -286,7 +291,8 @@ def add_investigation_note(
     investigation_id: int,
     body: AddNoteBody,
     user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Record an investigator internal memo or official party clarification inquiry."""
     if body.note_type not in ("internal", "party_request", "party_response"):
         raise HTTPException(status_code=400, detail="Invalid note type.")
     now = utc_now_iso()
@@ -311,7 +317,8 @@ def record_investigation_decision(
     investigation_id: int,
     body: RecordDecisionBody,
     user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Formally conclude an investigation with evidence-backed findings and optional registry recommendation."""
     if body.outcome not in ("substantiated", "unsubstantiated", "inconclusive", "dismissed"):
         raise HTTPException(status_code=400, detail="Invalid decision outcome.")
     ent_type = (body.registry_entity_type or "recruitment_domain").strip().lower()
@@ -363,7 +370,8 @@ def record_investigation_decision(
 
 
 @router.get("/appeals")
-def list_appeals(user: dict = Depends(get_current_user)):
+def list_appeals(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List appeals submitted by the user or all appeals if user is an investigator."""
     with get_db() as conn:
         if user["role"] in (ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN):
             rows = conn.execute(
@@ -378,7 +386,8 @@ def list_appeals(user: dict = Depends(get_current_user)):
 
 
 @router.post("/appeals", status_code=status.HTTP_201_CREATED)
-def submit_appeal(body: CreateAppealBody, user: dict = Depends(get_current_user)):
+def submit_appeal(body: CreateAppealBody, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Submit an appeal against an adverse investigation outcome with due process protections."""
     now = utc_now_iso()
     with get_db() as conn:
         inv = conn.execute(
@@ -428,7 +437,8 @@ def resolve_appeal(
     appeal_id: int,
     body: ResolveAppealBody,
     user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Resolve an appeal (upheld/overturned/under_review) and synchronize registry entry status."""
     if body.status not in ("under_review", "upheld", "overturned"):
         raise HTTPException(status_code=400, detail="Invalid appeal resolution status.")
     now = utc_now_iso()
@@ -455,13 +465,14 @@ def resolve_appeal(
 
 
 @router.get("/graph")
-def get_fraud_relationship_graph(user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))):
+def get_fraud_relationship_graph(user: dict = Depends(require_roles(ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
     """Build an entity-relationship graph of organizations, domains, offers, file hashes, and fraud leads."""
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     node_ids: set[str] = set()
 
     def add_node(nid: str, label: str, ntype: str, risk: str = "low", meta: Optional[dict] = None) -> None:
+        """Register a unique entity node into the accumulator set."""
         if nid not in node_ids:
             node_ids.add(nid)
             nodes.append({"id": nid, "label": label, "type": ntype, "risk": risk, "meta": meta or {}})

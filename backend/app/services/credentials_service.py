@@ -38,6 +38,7 @@ def _get_or_create_signing_key() -> Ed25519PrivateKey:
 
 
 def canonical_json(obj: dict[str, Any]) -> bytes:
+    """Serialize dictionary to deterministic UTF-8 bytes with sorted keys for cryptographic signing."""
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 

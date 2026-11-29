@@ -1,6 +1,8 @@
 """Module D: Verifiable Credentials & Public QR Verification Router (/api/v1/credentials)."""
 from __future__ import annotations
 
+from typing import Any, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -27,7 +29,8 @@ class RevokeCredentialBody(BaseModel):
 
 
 @router.get("")
-def list_credentials(user: dict = Depends(get_current_user)):
+def list_credentials(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List verifiable credentials scoped by the authenticated role."""
     with get_db() as conn:
         if user["role"] == ROLE_CANDIDATE:
             rows = conn.execute(
@@ -78,7 +81,8 @@ def list_credentials(user: dict = Depends(get_current_user)):
 
 
 @router.get("/{credential_uid}/verify")
-def public_verify_credential(credential_uid: str):
+def public_verify_credential(credential_uid: str) -> dict[str, Any]:
+    """Public, zero-knowledge Ed25519 cryptographic credential verification with real-time tamper detection."""
     res = verify_credential_public(credential_uid)
     if not res:
         raise HTTPException(status_code=404, detail="Verification credential not found.")
@@ -86,10 +90,9 @@ def public_verify_credential(credential_uid: str):
 
 
 @router.get("/{credential_uid}/status")
-def public_credential_status(credential_uid: str):
-    res = verify_credential_public(credential_uid)
-    if not res:
-        raise HTTPException(status_code=404, detail="Credential not found.")
+def public_credential_status(credential_uid: str) -> dict[str, Any]:
+    """Public lightweight check of signature validity and revocation status."""
+    res = public_verify_credential(credential_uid)
     return {
         "credential_uid": res["credential_uid"],
         "signature_valid": res["signature_valid"],
@@ -101,7 +104,8 @@ def public_credential_status(credential_uid: str):
 
 
 @router.get("/{credential_uid}")
-def get_credential_detail(credential_uid: str, user: dict = Depends(get_current_user)):
+def get_credential_detail(credential_uid: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Return full credential verification payload for authenticated users."""
     res = verify_credential_public(credential_uid)
     if not res:
         raise HTTPException(status_code=404, detail="Credential not found.")
@@ -114,7 +118,8 @@ def revoke_credential(
     body: RevokeCredentialBody,
     request: Request,
     user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Revoke an issued credential and immediately invalidate public verification caches."""
     now = utc_now_iso()
     with get_db() as conn:
         cred = conn.execute("SELECT id, organization_id, offer_id FROM credentials WHERE credential_uid = ?", (credential_uid,)).fetchone()

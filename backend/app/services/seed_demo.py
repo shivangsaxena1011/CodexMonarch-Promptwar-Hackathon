@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -28,7 +29,8 @@ DEMO_ACCOUNTS = [
 ]
 
 
-def seed_demo_data() -> dict:
+def seed_demo_data() -> dict[str, Any]:
+    """Seed synthetic demonstration accounts, companies, institutions, and offer scenarios idempotently."""
     with get_db() as conn:
         existing_offers = conn.execute("SELECT COUNT(*) FROM offers WHERE is_demo = 1").fetchone()[0]
         if existing_offers > 0:
@@ -394,7 +396,7 @@ def reset_demo_data(*, confirm: bool = False) -> dict:
                 try:
                     conn.execute("DELETE FROM users WHERE id = ?", (uid,))
                     conn.execute("RELEASE SAVEPOINT sp_del_demo_user")
-                except Exception:
+                except (sqlite3.IntegrityError, sqlite3.OperationalError):
                     conn.execute("ROLLBACK TO SAVEPOINT sp_del_demo_user")
                     conn.execute("RELEASE SAVEPOINT sp_del_demo_user")
 

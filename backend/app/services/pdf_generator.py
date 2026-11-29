@@ -35,6 +35,7 @@ def generate_offer_pdf(
     verify_url: Optional[str] = None,
     is_demo: bool = True,
 ) -> Path:
+    """Generate a clean, professional corporate PDF offer letter with security markings and optional QR verification."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     c = canvas.Canvas(str(output_path), pagesize=A4)
     c.setTitle(f"Offer Letter - {offer_code}")

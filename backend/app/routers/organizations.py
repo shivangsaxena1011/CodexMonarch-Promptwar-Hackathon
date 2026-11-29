@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import secrets
 import socket
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -61,7 +61,8 @@ class UpdateMemberPermissionsRequest(BaseModel):
 
 
 @router.get("")
-def list_organizations(q: Optional[str] = None, user: dict = Depends(get_current_user)):
+def list_organizations(q: Optional[str] = None, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List registered organizations with optional query filter on name or email domain."""
     with get_db() as conn:
         if q:
             like = f"%{q.strip()}%"
@@ -78,7 +79,8 @@ def list_organizations(q: Optional[str] = None, user: dict = Depends(get_current
 def create_organization(
     body: CreateOrgRequest,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Register a new organization and generate initial DNS TXT verification challenge."""
     now = utc_now_iso()
     domain = body.email_domain.strip().lower().replace("https://", "").replace("http://", "").split("/")[0]
     with get_db() as conn:
@@ -134,7 +136,8 @@ def create_organization(
 
 
 @router.get("/invitations/mine")
-def list_my_invitations(user: dict = Depends(get_current_user)):
+def list_my_invitations(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Retrieve pending organization invitations issued to the authenticated user's email address."""
     with get_db() as conn:
         rows = conn.execute(
             """
@@ -150,7 +153,8 @@ def list_my_invitations(user: dict = Depends(get_current_user)):
 
 
 @router.post("/invitations/{token}/accept")
-def accept_invitation(token: str, user: dict = Depends(get_current_user)):
+def accept_invitation(token: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Accept an organization invitation token to become an active HR member with assigned permissions."""
     now = utc_now_iso()
     with get_db() as conn:
         inv = conn.execute("SELECT * FROM organization_invitations WHERE token = ?", (token,)).fetchone()
@@ -189,7 +193,8 @@ def accept_invitation(token: str, user: dict = Depends(get_current_user)):
 
 
 @router.get("/{org_id}")
-def get_organization(org_id: int, request: Request, user: dict = Depends(get_current_user)):
+def get_organization(org_id: int, request: Request, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Retrieve organization profile, registered domains, and active HR member roster."""
     with get_db() as conn:
         org = conn.execute("SELECT * FROM organizations WHERE id = ? AND deleted_at IS NULL", (org_id,)).fetchone()
         if not org:
@@ -220,7 +225,8 @@ def create_domain_challenge(
     body: DomainChallengeRequest,
     request: Request,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Create a new domain verification TXT record challenge for the organization."""
     assert_org_membership(user, org_id, request)
     domain = body.domain.strip().lower()
     token = f"offertrust-verify={secrets.token_hex(16)}"
@@ -252,7 +258,7 @@ def verify_domain_challenge(
     body: VerifyDomainRequest,
     request: Request,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """Verify DNS TXT record for domain ownership. Never blindly trusts an unverified domain."""
     assert_org_membership(user, org_id, request)
     with get_db() as conn:
@@ -311,7 +317,8 @@ def list_members(
     org_id: int,
     request: Request,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_HR, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """List HR team members belonging to an organization with their respective role permissions."""
     assert_org_membership(user, org_id, request)
     with get_db() as conn:
         rows = conn.execute(
@@ -333,7 +340,8 @@ def revoke_member(
     member_id: int,
     request: Request,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Deactivate an organization HR member, immediately terminating active attestation permissions."""
     assert_org_membership(user, org_id, request)
     with get_db() as conn:
         cur = conn.execute(
@@ -351,7 +359,8 @@ def list_invitations(
     org_id: int,
     request: Request,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """List pending and historical invitations sent by this organization."""
     assert_org_membership(user, org_id, request)
     with get_db() as conn:
         rows = conn.execute(
@@ -367,7 +376,8 @@ def invite_hr(
     body: InviteMemberRequest,
     request: Request,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Invite an HR professional to join the organization via secure one-time invitation token."""
     assert_org_membership(user, org_id, request)
     if body.role not in ("hr", "company_admin", "signatory"):
         raise HTTPException(status_code=400, detail="Invalid organization role.")
@@ -401,7 +411,8 @@ def super_admin_verify_org(
     org_id: int,
     body: VerifyOrgStatusRequest,
     user: dict = Depends(require_roles(ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Super Admin officially certifies legal review and updates organization identity status."""
     allowed = {"pending_review", "domain_verified", "legal_reviewed", "identity_confirmed", "suspended"}
     if body.verification_status not in allowed:
         raise HTTPException(status_code=400, detail="Invalid verification status.")
@@ -428,7 +439,8 @@ def update_member_permissions(
     body: UpdateMemberPermissionsRequest,
     request: Request,
     user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Update granular issue/attest/signatory permissions for an active organization member."""
     assert_org_membership(user, org_id, request)
     if body.role and body.role not in ("hr", "company_admin", "signatory"):
         raise HTTPException(status_code=400, detail="Invalid organization role.")

@@ -42,6 +42,7 @@ MIN_SALARY_COHORT_SIZE = int(os.getenv("OFFERTRUST_MIN_COHORT_SIZE", "3"))
 
 # Master encryption key (stored outside source control in storage/keys/master.key if not in env)
 def get_or_create_master_key() -> bytes:
+    """Retrieve or generate 256-bit symmetric Fernet master encryption key."""
     env_key = os.getenv("OFFERTRUST_MASTER_KEY")
     if env_key:
         return env_key.encode("utf-8")

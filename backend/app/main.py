@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, AsyncGenerator
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -31,7 +31,7 @@ from app.services.seed_demo import seed_demo_data
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     """Initialize schema migrations and synthetic demo records on application startup."""
     run_migrations()
     if os.getenv("OFFERTRUST_AUTO_SEED", "1") == "1":
@@ -67,7 +67,7 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def security_headers_middleware(request: Request, call_next):
+async def security_headers_middleware(request: Request, call_next: Any) -> Response:
     """Attach security, isolation, and static caching headers to HTTP responses."""
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -120,7 +120,7 @@ if (FRONTEND_DIR / "static").exists():
 
 
 @app.get("/", include_in_schema=False)
-def serve_index():
+def serve_index() -> Response:
     """Serve the zero-build SPA entry HTML or JSON fallback status."""
     idx = FRONTEND_DIR / "index.html"
     if idx.exists():

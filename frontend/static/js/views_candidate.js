@@ -562,7 +562,7 @@ export async function renderCandidateCompensation(container, activeTab = "reques
             <div class="form-group">
               <label>Select Exact Fields to Disclose</label>
               <div class="checkbox-grid">
-                ${allFields.map(([k, lbl]) => `<label class="checkbox-pill"><input type="checkbox" name="fields" value="${k}" ${["has_other_offer", "base_salary", "annual_ctc"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
+                ${allFields.map(([k, lbl]) => `<label class="checkbox-pill" for="cf-field-${k}"><input id="cf-field-${k}" type="checkbox" name="fields" value="${k}" aria-label="${escapeHtml(lbl)}" ${["has_other_offer", "base_salary", "annual_ctc"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
               </div>
             </div>
             <button class="btn btn-primary" type="submit">Grant Field-Level Access</button>
@@ -660,7 +660,7 @@ export async function renderCandidateCompensation(container, activeTab = "reques
           <div class="form-group">
             <label>Select Exact Fields to Share</label>
             <div class="checkbox-grid">
-              ${reqFields.map((f) => `<label class="checkbox-pill"><input type="checkbox" name="afields" value="${escapeHtml(f)}" checked/> ${escapeHtml(f.replace(/_/g, " "))}</label>`).join("")}
+              ${reqFields.map((f, idx) => `<label class="checkbox-pill" for="ca-field-${idx}"><input id="ca-field-${idx}" type="checkbox" name="afields" value="${escapeHtml(f)}" aria-label="${escapeHtml(f.replace(/_/g, " "))}" checked/> ${escapeHtml(f.replace(/_/g, " "))}</label>`).join("")}
             </div>
           </div>
           <div class="form-group">

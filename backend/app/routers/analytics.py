@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
+from app.core.cache import get_cached, set_cached
 from app.core.config import MIN_SALARY_COHORT_SIZE
 from app.core.database import get_db
 from app.core.security import (
@@ -47,7 +48,7 @@ def _comp_bucket(ctc: float) -> str:
 
 
 @router.get("/transparency")
-def transparency_dashboard(user: dict = Depends(get_current_user)):
+def transparency_dashboard(user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """
     Dedicated Transparency & Placement Analytics Dashboard tailored by role
     (Candidate, HR, Company Admin, Placement Coordinator, Super Admin).
@@ -128,7 +129,7 @@ def transparency_dashboard(user: dict = Depends(get_current_user)):
 
 
 @router.get("/candidate")
-def candidate_analytics(user: dict = Depends(get_current_user)):
+def candidate_analytics(user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """Return scoped offer, credential, consent, and fraud report counters for the authenticated candidate."""
     with get_db() as conn:
         offers = conn.execute(
@@ -155,7 +156,7 @@ def candidate_analytics(user: dict = Depends(get_current_user)):
 
 
 @router.get("/hr")
-def hr_analytics(user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN))):
+def hr_analytics(user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
     """Return organization-scoped offer and attestation metrics for HR and Company Admins."""
     org_ids = [m["organization_id"] for m in user["organizations"]]
     with get_db() as conn:
@@ -178,12 +179,12 @@ def hr_analytics(user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN,
 
 
 @router.get("/company")
-def company_analytics(user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_HR, ROLE_SUPER_ADMIN))):
+def company_analytics(user: dict = Depends(require_roles(ROLE_COMPANY_ADMIN, ROLE_HR, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
     """Alias for company-level analytics reusing scoped HR analytics."""
     return hr_analytics(user=user)
 
 
-def _summarize_salary_groups(groups: dict[str, list[dict[str, float]]]) -> tuple[list[dict], int]:
+def _summarize_salary_groups(groups: dict[str, list[dict[str, float]]]) -> tuple[list[dict[str, Any]], int]:
     """Aggregate median/average compensation while suppressing cohorts below MIN_SALARY_COHORT_SIZE."""
     out = []
     suppressed = 0
@@ -208,8 +209,12 @@ def _summarize_salary_groups(groups: dict[str, list[dict[str, float]]]) -> tuple
 
 
 @router.get("/salary")
-def salary_intelligence(user: dict = Depends(get_current_user)):
+def salary_intelligence(user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """Return privacy-protected median/average compensation benchmarks grouped by role and experience."""
+    cached = get_cached("analytics:salary_intelligence")
+    if cached is not None:
+        return cached
+
     with get_db() as conn:
         rows = conn.execute(
             "SELECT designation, experience_band, company_name, annual_ctc_enc, base_salary_enc, variable_comp_enc, joining_bonus_enc, issue_date, is_demo FROM offers WHERE overall_status = 'verified' AND deleted_at IS NULL"
@@ -235,7 +240,7 @@ def salary_intelligence(user: dict = Depends(get_current_user)):
     desig_stats, desig_suppressed = _summarize_salary_groups(by_designation)
     exp_stats, exp_suppressed = _summarize_salary_groups(by_experience)
 
-    return {
+    res = {
         "synthetic_demo_notice": "SYNTHETIC DEMO DATA — These benchmarks are computed from clearly labelled synthetic verified demo offers and do not represent real market salary surveys." if has_demo else "Verified anonymized benchmarks.",
         "min_cohort_size": MIN_SALARY_COHORT_SIZE,
         "by_designation": desig_stats,
@@ -243,11 +248,17 @@ def salary_intelligence(user: dict = Depends(get_current_user)):
         "by_experience": exp_stats,
         "suppressed_experience_groups": exp_suppressed,
     }
+    set_cached("analytics:salary_intelligence", res, ttl_seconds=30)
+    return res
 
 
 @router.get("/platform")
-def platform_overview(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
+def platform_overview(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))) -> dict[str, Any]:
     """Return platform-wide administrative metrics in a single consolidated SQL aggregate query."""
+    cached = get_cached("analytics:platform_overview")
+    if cached is not None:
+        return cached
+
     with get_db() as conn:
         row = conn.execute(
             """
@@ -264,4 +275,6 @@ def platform_overview(user: dict = Depends(require_roles(ROLE_SUPER_ADMIN))):
                 (SELECT COUNT(*) FROM audit_events) AS audit_events_total
             """
         ).fetchone()
-    return dict(row)
+    res = dict(row)
+    set_cached("analytics:platform_overview", res, ttl_seconds=15)
+    return res

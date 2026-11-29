@@ -38,7 +38,7 @@ export async function renderHRDashboard(container, user, state = { tab: "inbox",
               <div class="form-group">
                 <label>Requested Fields (Candidate controls approval)</label>
                 <div class="checkbox-grid">
-                  ${multiFields.map(([k, lbl]) => `<label class="checkbox-pill"><input type="checkbox" name="rfields" value="${k}" ${["has_other_offer", "annual_ctc", "lifecycle_status"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
+                  ${multiFields.map(([k, lbl]) => `<label class="checkbox-pill" for="hr-rf-${k}"><input id="hr-rf-${k}" type="checkbox" name="rfields" value="${k}" aria-label="${escapeHtml(lbl)}" ${["has_other_offer", "annual_ctc", "lifecycle_status"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
                 </div>
               </div>
               <button class="btn btn-primary" type="submit">Send Consent Request</button>

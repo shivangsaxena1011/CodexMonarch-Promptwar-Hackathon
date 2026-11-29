@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -41,7 +42,8 @@ def _assert_doc_access(doc_id: int, user: dict, request: Request) -> None:
 
 
 @router.get("/duplicates")
-def list_duplicate_signals(user: dict = Depends(get_current_user)):
+def list_duplicate_signals(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List duplicate and conflict signals with PII redaction for non-privileged roles."""
     if user["role"] == ROLE_PLACEMENT_COORDINATOR:
         raise HTTPException(status_code=403, detail="Access denied: Placement Coordinators use /api/v1/placement endpoints.")
     with get_db() as conn:
@@ -84,7 +86,8 @@ def compare_documents(
     doc_a: int = Query(..., description="First document ID"),
     doc_b: int = Query(..., description="Second document ID"),
     user: dict = Depends(get_current_user),
-):
+) -> dict[str, Any]:
+    """Generate side-by-side text, field, and visual diff analysis between two documents."""
     _assert_doc_access(doc_a, user, request)
     _assert_doc_access(doc_b, user, request)
     result = compare_two_documents(doc_a, doc_b)
@@ -94,7 +97,8 @@ def compare_documents(
 
 
 @router.get("/{document_id}")
-def get_document(document_id: int, request: Request, user: dict = Depends(get_current_user)):
+def get_document(document_id: int, request: Request, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Fetch parsed metadata, page count, and hashes for an authorized document."""
     _assert_doc_access(document_id, user, request)
     with get_db() as conn:
         doc = conn.execute(
@@ -117,7 +121,8 @@ def get_document(document_id: int, request: Request, user: dict = Depends(get_cu
 
 
 @router.get("/{document_id}/analysis")
-def get_document_analysis(document_id: int, request: Request, user: dict = Depends(get_current_user)):
+def get_document_analysis(document_id: int, request: Request, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Fetch 6-layer verification checks and duplicate signals for an authorized document."""
     _assert_doc_access(document_id, user, request)
     with get_db() as conn:
         vc = conn.execute(

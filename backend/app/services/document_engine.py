@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import uuid
@@ -16,8 +17,9 @@ from typing import Any, Optional
 import numpy as np
 import pdfplumber
 import pytesseract
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from app.core.config import (
     ALLOWED_EXTENSIONS,
@@ -26,6 +28,9 @@ from app.core.config import (
     QUARANTINE_DIR,
     UPLOAD_DIR,
 )
+
+_HAS_PDFTOPPM = shutil.which("pdftoppm") is not None
+_HAS_TESSERACT = shutil.which("tesseract") is not None
 
 # Malware / dangerous payload signatures (EICAR test string, active PDF JS/Launch actions, script tags)
 SUSPICIOUS_SIGNATURES = [
@@ -41,12 +46,14 @@ SUSPICIOUS_SIGNATURES = [
 
 
 def sanitize_filename(name: str) -> str:
+    """Sanitize and normalize user-provided filename against path traversal attacks."""
     base = os.path.basename(name or "document.pdf")
     cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", base)
     return cleaned[:120] or "document.pdf"
 
 
 def detect_magic_mime(data: bytes) -> str:
+    """Inspect magic header bytes to ascertain true document or image MIME type."""
     if data.startswith(b"%PDF-"):
         return "application/pdf"
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -130,6 +137,7 @@ def validate_and_scan_upload(filename: str, declared_mime: Optional[str], data: 
 
 
 def store_private_file(safe_name: str, data: bytes) -> tuple[str, Path]:
+    """Store upload in isolated non-served private storage directory under a secure UUID prefix."""
     stored = f"{uuid.uuid4().hex}_{safe_name}"
     dest = UPLOAD_DIR / stored
     dest.write_bytes(data)
@@ -169,7 +177,7 @@ def extract_document_content(file_path: Path, mime_type: str) -> dict[str, Any]:
                 has_crypto_sig = True
                 # Without a trusted CA chain bundled, note presence honestly
                 crypto_sig_note = "Embedded PDF signature dictionary detected; certificate chain requires external CA validation."
-        except Exception as exc:
+        except (PdfReadError, OSError, ValueError) as exc:
             metadata["pdf_parse_warning"] = str(exc)
 
         # 2. Extract text with pdfplumber
@@ -178,31 +186,35 @@ def extract_document_content(file_path: Path, mime_type: str) -> dict[str, Any]:
                 page_count = len(pdf.pages)
                 texts = [(p.extract_text() or "") for p in pdf.pages]
                 raw_text = "\n".join(texts).strip()
-        except Exception:
+        except (OSError, ValueError, TypeError) as exc:
+            metadata["pdf_extract_warning"] = str(exc)
             raw_text = ""
 
-        # 3. Render page 1 with pdftoppm for perceptual hash and OCR fallback
-        try:
-            with tempfile.TemporaryDirectory() as tmpdir:
-                out_prefix = str(Path(tmpdir) / "page")
-                subprocess.run(
-                    ["pdftoppm", "-png", "-f", "1", "-l", "1", "-r", "150", str(file_path), out_prefix],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=20,
-                )
-                pngs = sorted(Path(tmpdir).glob("page*.png"))
-                if pngs:
-                    with Image.open(pngs[0]) as im:
-                        perceptual_hash = compute_dhash(im)
-                        if len(raw_text) < 40:
-                            ocr_text = pytesseract.image_to_string(im).strip()
-                            if ocr_text:
-                                raw_text = ocr_text
-                                extraction_method = "ocr_tesseract"
-        except Exception as exc:
-            metadata["render_warning"] = str(exc)
+        # 3. Render page 1 with pdftoppm for perceptual hash and OCR fallback if utility is available
+        if _HAS_PDFTOPPM:
+            try:
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    out_prefix = str(Path(tmpdir) / "page")
+                    subprocess.run(
+                        ["pdftoppm", "-png", "-f", "1", "-l", "1", "-r", "150", str(file_path), out_prefix],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=20,
+                    )
+                    pngs = sorted(Path(tmpdir).glob("page*.png"))
+                    if pngs:
+                        with Image.open(pngs[0]) as im:
+                            perceptual_hash = compute_dhash(im)
+                            if len(raw_text) < 40 and _HAS_TESSERACT:
+                                ocr_text = pytesseract.image_to_string(im).strip()
+                                if ocr_text:
+                                    raw_text = ocr_text
+                                    extraction_method = "ocr_tesseract"
+            except (subprocess.SubprocessError, OSError, ValueError) as exc:
+                metadata["render_warning"] = str(exc)
+        elif raw_text:
+            perceptual_hash = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()[:16]
 
     else:
         # PNG / JPEG image OCR
@@ -212,12 +224,15 @@ def extract_document_content(file_path: Path, mime_type: str) -> dict[str, Any]:
                 metadata["dimensions"] = f"{im.width}x{im.height}"
                 metadata["format"] = im.format or mime_type
                 perceptual_hash = compute_dhash(im)
-                try:
-                    raw_text = pytesseract.image_to_string(im).strip()
-                except Exception as exc:
-                    metadata["ocr_error"] = str(exc)
-                    raw_text = ""
-        except Exception as exc:
+                if _HAS_TESSERACT:
+                    try:
+                        raw_text = pytesseract.image_to_string(im).strip()
+                    except (pytesseract.TesseractError, OSError, RuntimeError) as exc:
+                        metadata["ocr_error"] = str(exc)
+                        raw_text = ""
+                else:
+                    metadata["ocr_warning"] = "Tesseract binary not installed on host."
+        except (UnidentifiedImageError, OSError, ValueError) as exc:
             metadata["image_parse_error"] = str(exc)
             raw_text = ""
 

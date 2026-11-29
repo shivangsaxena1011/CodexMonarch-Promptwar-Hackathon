@@ -48,7 +48,8 @@ def _resolve_inst_id(user: dict, institution_id: Optional[int], request: Request
 
 
 @router.get("/institutions")
-def list_institutions(user: dict = Depends(require_roles(ROLE_PLACEMENT_COORDINATOR, ROLE_SUPER_ADMIN))):
+def list_institutions(user: dict = Depends(require_roles(ROLE_PLACEMENT_COORDINATOR, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """List educational institutions accessible to the authenticated placement coordinator."""
     with get_db() as conn:
         if user["role"] == ROLE_SUPER_ADMIN:
             rows = conn.execute("SELECT * FROM institutions ORDER BY id ASC").fetchall()
@@ -66,7 +67,7 @@ def placement_overview(
     request: Request,
     institution_id: Optional[int] = None,
     user: dict = Depends(require_roles(ROLE_PLACEMENT_COORDINATOR, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """College-isolated placement dashboard statistics (never exposes raw offer PDFs or individual unauthorized salaries)."""
     inst_id = _resolve_inst_id(user, institution_id, request)
     with get_db() as conn:
@@ -181,7 +182,7 @@ def placement_student_records(
     institution_id: Optional[int] = None,
     lifecycle_status: Optional[str] = None,
     user: dict = Depends(require_roles(ROLE_PLACEMENT_COORDINATOR, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """Authorized student placement records strictly isolated to the coordinator's institution."""
     inst_id = _resolve_inst_id(user, institution_id, request)
     with get_db() as conn:
@@ -226,7 +227,7 @@ def export_placement_report_csv(
     request: Request,
     institution_id: Optional[int] = None,
     user: dict = Depends(require_roles(ROLE_PLACEMENT_COORDINATOR, ROLE_SUPER_ADMIN)),
-):
+) -> StreamingResponse:
     """Export permitted placement records as a CSV report (privacy-preserving, college-isolated)."""
     data = placement_student_records(request=request, institution_id=institution_id, user=user)
     buf = io.StringIO()
@@ -264,7 +265,7 @@ class StudentConsentBody(BaseModel):
 def update_student_institution_consent(
     body: StudentConsentBody,
     user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """Allow a student to grant or revoke compensation visibility consent for their Placement Coordinator."""
     val = 1 if body.comp_visibility_consent else 0
     with get_db() as conn:

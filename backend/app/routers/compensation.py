@@ -62,6 +62,7 @@ class DirectShareConsentBody(BaseModel):
 
 
 def _compute_expiry(access_mode: str, custom_hours: Optional[int]) -> tuple[str, Optional[int]]:
+    """Compute expiration ISO timestamp and maximum allowed views based on selected access mode."""
     now_dt = datetime.now(timezone.utc)
     if access_mode == "one_time":
         return (now_dt + timedelta(hours=48)).replace(microsecond=0).isoformat(), 1
@@ -74,7 +75,8 @@ def _compute_expiry(access_mode: str, custom_hours: Optional[int]) -> tuple[str,
 
 
 @router.get("/requests")
-def list_compensation_requests(user: dict = Depends(get_current_user)):
+def list_compensation_requests(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Retrieve incoming or outgoing compensation/multi-offer verification requests for the authenticated user."""
     with get_db() as conn:
         if user["role"] == ROLE_CANDIDATE:
             rows = conn.execute(
@@ -128,7 +130,7 @@ def list_compensation_requests(user: dict = Depends(get_current_user)):
 def create_compensation_request(
     body: CreateCompRequestBody,
     user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """HR requests permission to verify compensation or check whether a candidate holds another offer."""
     invalid = [f for f in body.requested_fields if f not in SHAREABLE_FIELDS]
     if invalid:
@@ -180,7 +182,8 @@ def respond_to_compensation_request(
     request_id: int,
     body: RespondCompRequestBody,
     user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Approve or reject a compensation access request with granular field permissions and time bounds."""
     now = utc_now_iso()
     with get_db() as conn:
         req = conn.execute("SELECT * FROM compensation_requests WHERE id = ?", (request_id,)).fetchone()
@@ -246,7 +249,8 @@ def respond_to_compensation_request(
 def create_direct_consent_grant(
     body: DirectShareConsentBody,
     user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Issue a direct field-level consent grant with watermarked session token to a verified recipient."""
     clean_fields = [f for f in body.allowed_fields if f in SHAREABLE_FIELDS]
     if not clean_fields:
         raise HTTPException(status_code=400, detail="Select at least one valid field to share.")
@@ -309,7 +313,8 @@ def create_direct_consent_grant(
 
 
 @router.get("/consents")
-def list_consents(user: dict = Depends(get_current_user)):
+def list_consents(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List active and historical consent grants filtered by candidate or recipient scope."""
     with get_db() as conn:
         if user["role"] == ROLE_CANDIDATE:
             rows = conn.execute(
@@ -352,7 +357,8 @@ def list_consents(user: dict = Depends(get_current_user)):
 
 
 @router.post("/consents/{grant_id}/revoke")
-def revoke_consent(grant_id: int, user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_SUPER_ADMIN))):
+def revoke_consent(grant_id: int, user: dict = Depends(require_roles(ROLE_CANDIDATE, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """Immediately revoke candidate consent grant and terminate all active sharing sessions."""
     now = utc_now_iso()
     with get_db() as conn:
         g = conn.execute("SELECT * FROM consent_grants WHERE id = ?", (grant_id,)).fetchone()
@@ -379,12 +385,13 @@ def revoke_consent(grant_id: int, user: dict = Depends(require_roles(ROLE_CANDID
 
 
 @router.get("/shares")
-def access_shared_compensation_list(user: dict = Depends(get_current_user)):
+def access_shared_compensation_list(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Alias for accessing consented compensation list."""
     return list_consents(user=user)
 
 
 @router.get("/consents/{grant_id}")
-def access_consented_compensation(grant_id: int, request: Request, user: dict = Depends(get_current_user)):
+def access_consented_compensation(grant_id: int, request: Request, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     """STRICT BACKEND FIELD-LEVEL AUTHORIZATION (including has_other_offer without leaking company/salary)."""
     ip = request.client.host if request.client else "local"
     now = utc_now_iso()
@@ -480,7 +487,8 @@ def access_consented_compensation(grant_id: int, request: Request, user: dict = 
 
 
 @router.get("/access-history")
-def get_access_history(user: dict = Depends(get_current_user)):
+def get_access_history(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Retrieve full immutable audit trail of who accessed which specific candidate compensation fields."""
     with get_db() as conn:
         if user["role"] == ROLE_CANDIDATE:
             rows = conn.execute(

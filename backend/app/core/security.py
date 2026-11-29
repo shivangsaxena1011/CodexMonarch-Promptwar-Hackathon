@@ -178,6 +178,7 @@ ALL_ROLES = {
 
 
 def get_current_user(request: Request) -> dict[str, Any]:
+    """Authenticate incoming HTTP request via HttpOnly session cookie or Authorization Bearer token."""
     from app.core.database import get_db
 
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)
@@ -247,13 +248,15 @@ def get_current_user(request: Request) -> dict[str, Any]:
 
 
 def get_optional_user(request: Request) -> Optional[dict[str, Any]]:
+    """Optionally authenticate user from session; returns None if unauthenticated."""
     try:
         return get_current_user(request)
     except HTTPException:
         return None
 
 
-def require_roles(*allowed_roles: str):
+def require_roles(*allowed_roles: str) -> Any:
+    """Enforce endpoint role-based access control, logging security audit anomalies on forbidden calls."""
     def _checker(request: Request, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
         if user["role"] not in allowed_roles:
             from app.core.audit import log_security_event
@@ -279,6 +282,7 @@ def require_roles(*allowed_roles: str):
 
 
 def assert_org_membership(user: dict[str, Any], organization_id: int, request: Optional[Request] = None) -> None:
+    """Verify that the user is an active member of the designated organization or super admin."""
     if user["role"] == ROLE_SUPER_ADMIN:
         return
     org_ids = {m["organization_id"] for m in user.get("organizations", [])}

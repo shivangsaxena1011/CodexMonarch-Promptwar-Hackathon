@@ -1,12 +1,13 @@
 """Module G: Evidence-Backed Recruitment Trust & Risk Registry (/api/v1/registry)."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.audit import log_audit_event
+from app.core.cache import get_cached, invalidate_cache, set_cached
 from app.core.database import get_db
 from app.core.security import (
     ROLE_INVESTIGATOR,
@@ -28,7 +29,7 @@ class PublishRegistryBody(BaseModel):
 def list_registry_entries(
     q: Optional[str] = None,
     user: Optional[dict] = Depends(get_optional_user),
-):
+) -> dict[str, Any]:
     """
     Visibility rules:
     - Public / Candidate / HR / Company Admin see ONLY 'published_warning' and 'appealed' entries.
@@ -36,6 +37,11 @@ def list_registry_entries(
     - Unverified complaints NEVER appear here.
     """
     is_privileged = bool(user and user["role"] in (ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))
+    if not is_privileged and not q:
+        cached = get_cached("pub_registry_list")
+        if cached is not None:
+            return cached
+
     with get_db() as conn:
         clauses = ["1=1"]
         params = []
@@ -57,14 +63,18 @@ def list_registry_entries(
             """,
             params,
         ).fetchall()
-    return {
+    res = {
         "items": [dict(r) for r in rows],
         "governance_notice": "Entries require documented evidence, formal investigation findings, and Super Admin publication approval. Unverified complaints are never publicly listed.",
     }
+    if not is_privileged and not q:
+        set_cached("pub_registry_list", res, ttl_seconds=30)
+    return res
 
 
 @router.get("/{entry_id}")
-def get_registry_entry(entry_id: int, user: Optional[dict] = Depends(get_optional_user)):
+def get_registry_entry(entry_id: int, user: Optional[dict] = Depends(get_optional_user)) -> dict[str, Any]:
+    """Retrieve verified registry record details, associated evidence, and appeal outcomes."""
     is_privileged = bool(user and user["role"] in (ROLE_INVESTIGATOR, ROLE_SUPER_ADMIN))
     with get_db() as conn:
         entry = conn.execute("SELECT * FROM registry_entries WHERE id = ?", (entry_id,)).fetchone()
@@ -80,7 +90,8 @@ def get_registry_entry(entry_id: int, user: Optional[dict] = Depends(get_optiona
 
 
 @router.get("/{entry_id}/history")
-def get_registry_history(entry_id: int, user: Optional[dict] = Depends(get_optional_user)):
+def get_registry_history(entry_id: int, user: Optional[dict] = Depends(get_optional_user)) -> dict[str, Any]:
+    """Audit log of status modifications, publication gates, and reviews for this registry record."""
     with get_db() as conn:
         rows = conn.execute(
             "SELECT id, action, actor_role, result, context_json, created_at FROM audit_events WHERE target_resource = 'registry_entry' AND target_id = ? ORDER BY id DESC",
@@ -94,7 +105,7 @@ def update_registry_visibility(
     entry_id: int,
     body: PublishRegistryBody,
     user: dict = Depends(require_roles(ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """Super Admin approval gate for publishing or retracting Recruitment Trust & Risk Registry entries."""
     allowed = {"private_investigation", "restricted", "no_public_label", "published_warning", "appealed", "dismissed"}
     if body.visibility_status not in allowed:
@@ -116,6 +127,7 @@ def update_registry_visibility(
             """,
             (body.visibility_status, body.summary, user["id"], now, now, entry_id),
         )
+    invalidate_cache("pub_registry_list")
     log_audit_event(
         action="registry_visibility_updated",
         target_resource="registry_entry",

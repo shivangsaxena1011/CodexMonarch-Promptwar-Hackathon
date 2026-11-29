@@ -37,7 +37,8 @@ class RejectAttestationBody(BaseModel):
 def list_verification_requests(
     status_filter: Optional[str] = None,
     user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """List pending or filtered issuer verification requests for HR / Company Administrators."""
     with get_db() as conn:
         clauses = ["1=1"]
         params: list[Any] = []
@@ -76,7 +77,8 @@ def list_verification_requests(
 
 
 @router.get("/attestations")
-def list_attestations(user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN))):
+def list_attestations(user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN))) -> dict[str, Any]:
+    """Alias to list verification requests under the attestations endpoint."""
     return list_verification_requests(user=user)
 
 
@@ -86,7 +88,7 @@ def confirm_attestation(
     body: ConfirmAttestationBody,
     request: Request,
     user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
     """Authorized HR confirms offer issuance -> updates Verification Status to 'verified' WITHOUT overwriting Offer Lifecycle Status."""
     now = utc_now_iso()
     with get_db() as conn:
@@ -148,7 +150,8 @@ def reject_attestation(
     body: RejectAttestationBody,
     request: Request,
     user: dict = Depends(require_roles(ROLE_HR, ROLE_COMPANY_ADMIN, ROLE_SUPER_ADMIN)),
-):
+) -> dict[str, Any]:
+    """Authorized HR rejects offer issuance, recording mismatch reason and transitioning status to rejected."""
     now = utc_now_iso()
     with get_db() as conn:
         att = conn.execute("SELECT * FROM issuer_attestations WHERE id = ?", (attestation_id,)).fetchone()

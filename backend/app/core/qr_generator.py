@@ -16,6 +16,7 @@ def generate_qr_svg(data: str, size: int = 220) -> str:
     reserved = [[False] * n for _ in range(n)]
 
     def draw_finder(r0: int, c0: int) -> None:
+        """Render a 7x7 ISO standard optical alignment finder pattern with 1-module quiet border."""
         for r in range(-1, 8):
             for c in range(-1, 8):
                 rr, cc = r0 + r, c0 + c
