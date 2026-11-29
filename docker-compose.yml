@@ -1,0 +1,20 @@
+version: "3.9"
+
+services:
+  offertrust:
+    build: .
+    container_name: offertrust-platform
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      OFFERTRUST_ENV: development
+      OFFERTRUST_HOST: 0.0.0.0
+      OFFERTRUST_PORT: 8000
+      OFFERTRUST_PUBLIC_URL: http://127.0.0.1:8000
+      OFFERTRUST_AUTO_SEED: "1"
+    volumes:
+      - offertrust_storage:/app/backend/storage
+    restart: unless-stopped
+
+volumes:
+  offertrust_storage:

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>OfferTrust — Verified Recruitment Intelligence</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+  <dialog id="app-dialog" aria-labelledby="app-dialog-title">
+    <div class="dialog-header">
+      <h2 id="app-dialog-title" class="dialog-title"></h2>
+      <button type="button" class="btn btn-ghost btn-sm" id="app-dialog-close" aria-label="Close dialog">✕</button>
+    </div>
+    <div id="app-dialog-body" class="dialog-body"></div>
+  </dialog>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-desc">
+    <div class="dialog-header">
+      <h2 id="confirm-dialog-title" class="dialog-title"></h2>
+    </div>
+    <div id="confirm-dialog-desc" class="dialog-body"></div>
+    <form method="dialog" class="dialog-footer">
+      <button type="submit" value="cancel" class="btn btn-secondary" id="confirm-cancel-btn" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="btn btn-primary" id="confirm-ok-btn">Confirm</button>
+    </form>
+  </dialog>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
