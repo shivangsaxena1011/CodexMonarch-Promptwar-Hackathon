@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,12 +27,21 @@ from app.routers import (
 )
 from app.services.seed_demo import seed_demo_data
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    run_migrations()
+    if os.getenv("OFFERTRUST_AUTO_SEED", "1") == "1":
+        seed_demo_data()
+    yield
+
+
 app = FastAPI(
     title="OfferTrust — Verified Recruitment Intelligence API",
     description="Proof over PDFs. Secure offers. Verified compensation. Accountable recruitment. (PromptWars 2026 Edition)",
     version="1.1.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 _cors_origins = list(dict.fromkeys([
@@ -64,13 +74,6 @@ async def security_headers_middleware(request: Request, call_next):
             "img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
         )
     return response
-
-
-@app.on_event("startup")
-def on_startup():
-    run_migrations()
-    if os.getenv("OFFERTRUST_AUTO_SEED", "1") == "1":
-        seed_demo_data()
 
 
 API_PREFIX = "/api/v1"
