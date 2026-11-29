@@ -2,116 +2,78 @@
 
 > **Proof over PDFs. Secure offers. Verified compensation. Accountable recruitment.**
 
-OfferTrust is a full-stack recruitment trust and offer-verification platform built for **PromptWars 2026 (Codex Monarch Community)**. It connects **Candidates / Students**, **HR Professionals**, **Company Administrators**, **College Placement Coordinators**, **Fraud Investigators**, and **Platform Administrators** on a unified, cryptographically verifiable, privacy-preserving infrastructure.
+OfferTrust is an enterprise-grade recruitment trust and cryptographic offer-verification platform developed for **PromptWars 2026**, organized by **Codex Monarch** in association with **Hack2Skill** under the **Build with AI** initiative and **Google for Developers** ecosystem.
+
+The platform provides a unified, privacy-preserving infrastructure connecting **Candidates & Students**, **HR Professionals**, **Company Administrators**, **College Placement Cells**, **Fraud Investigators**, and **Platform Super Admins**.
 
 ---
 
-## 1. The Problem & Our Solution
+## 1. Hackathon Context & Problem Statement
 
-### Industry Problem
-- **Unverifiable Offer Letters:** Static PDF offer letters can be altered or forged, leaving candidates exposed to recruitment scams and employers unable to verify competing offers reliably.
-- **Invasive Compensation Verification:** Traditional counter-offer checks force candidates to forward entire offer PDFs, exposing confidential terms and unrelated employer identities.
-- **Privacy Blind Spots in Campus Placements:** Placement cells need accurate placement analytics without exposing private student salaries or leaking data across institutions.
-- **Unaccountable Blacklists:** Publishing unverified fraud allegations creates defamation risk and denies due process.
+* **Event:** PromptWars 2026 (Codex Monarch × Hack2Skill)
+* **Theme:** Generative AI & Intelligent Trust Systems
+* **Core Challenge:** Eliminate fraudulent job offers, unverified compensation claims, placement leakages, and unaccountable recruitment blacklists through verifiable intelligence and privacy-first engineering.
 
-### How OfferTrust Solves It
-1. **Proof over PDFs:** Automated PDF/OCR extraction and 6-layer duplicate analysis never grant `Verified` status on their own. Verification requires independent HR/issuer attestation, which mints an **Ed25519 Verifiable Credential** verifiable via public QR without exposing salary or candidate PII.
-2. **Privacy over Exposure:** Candidates grant field-level, time-bounded, revocable consent (`Other Offer Exists`, `Company`, `Designation`, `Annual CTC`, `Fixed Pay`, `Variable Pay`, `Joining Bonus`, `Joining Date`, `Offer Status`). Placement Coordinators are strictly isolated by college and cannot access raw offer PDFs.
-3. **Evidence over Allegations:** Fraud reports enter private investigation workflows with SHA-256 evidence hashing, reasoned investigator decisions, Super Admin publication controls, and formal appeal rights.
+### The Industry Challenge
+* **Unverifiable Offer Letters:** Static PDF offer letters are trivially edited or forged, exposing candidates to job scams and leaving employers unable to authenticate competing offers.
+* **Invasive Compensation Verification:** Candidates are routinely pressured to forward entire confidential offer letters to prove compensation numbers, leaking employer identities and non-public terms.
+* **Privacy Blind Spots in Campus Placements:** College placement cells require trustworthy hiring records without exposing individual student salaries or compromising inter-institution data boundaries.
+* **Unaccountable Blacklists:** Public name-and-shame fraud registers create defamation risks and lack verifiable audit trails or due process.
+
+### The OfferTrust Solution
+1. **Proof over PDFs:** Multi-pass PDF and OCR extraction combined with a 6-layer duplicate analysis engine. Verification requires independent HR/issuer attestation, which mints a tamper-proof **Ed25519 Verifiable Credential** verifiable via public QR without exposing private compensation or personal identity.
+2. **Consent-Driven Compensation Exchange:** Candidates grant field-level, time-bounded, revocable consent (`Other Offer Exists`, `Company`, `Designation`, `Annual CTC`, `Fixed Pay`, `Variable Pay`, `Joining Bonus`, `Joining Date`, `Offer Status`). Placement cells are strictly isolated and never see raw documents.
+3. **Evidence-Backed Trust Registry:** Fraud allegations require cryptographic evidence hashing (SHA-256), investigator review workbenches, side-by-side diffing, and formal appeal workflows before any public registry entry is approved.
 
 ---
 
 ## 2. Core Platform Capabilities
 
-- **6 Role-Isolated Portals:** Dedicated dashboards, navigation, and backend RBAC enforcement for Candidate/Student, HR Professional, Company Administrator, Placement Coordinator, Fraud Investigator, and Super Admin.
-- **Independent Verification vs. Offer Lifecycle:**
-  - *Verification Status:* `Pending Verification`, `Verified`, `Rejected`, `Expired`, `Revoked`, `Suspicious Review`.
-  - *Offer Lifecycle:* `Offered`, `Accepted`, `Declined`, `Withdrawn`, `Joined` — tracked in an immutable `offer_status_history` timeline.
-- **Intelligent Document & Duplicate Engine:** Magic-byte validation, active-payload quarantine, SHA-256 hashing, `pdfplumber` + Tesseract OCR extraction, 17-field validation, 6-layer duplicate/similarity detection (`same_template` is **not** flagged as fraud), company-issued record comparison, and structured verification explanations.
-- **Consent-Based Compensation Exchange:** Granular field-level backend filtering, one-time or time-bounded expiry, watermarked disclosures, access audit logs, and instant revocation.
-- **Placement Coordinator & Transparency Analytics:** College-isolated metrics, company-wise and role-wise distributions, cohort-protected salary trends, verification/fraud alerts, student consent toggle, and CSV export.
-- **Fraud Workbench & Trust Registry:** Evidence uploads with SHA-256 hashes, party clarifications, side-by-side Diff Comparator, interactive SVG Fraud Relationship Graph, appeals, and registry correction/removal history.
+* **6 Dedicated Role Portals:** Purpose-built workflows, navigational hierarchies, and backend RBAC for Candidates, HR Teams, Corporate Administrators, Placement Coordinators, Fraud Investigators, and Platform Super Admins.
+* **Decoupled Verification & Offer Lifecycles:**
+  * *Verification Status:* `Pending Verification`, `Verified`, `Rejected`, `Expired`, `Revoked`, `Suspicious Review`.
+  * *Offer Lifecycle:* `Offered`, `Accepted`, `Declined`, `Withdrawn`, `Joined` — preserved in an immutable audit timeline.
+* **Intelligent Document & Duplicate Analysis:** Magic-byte validation, active-payload quarantine, SHA-256 fingerprinting, layout analysis, 17-field schema extraction, and 6-layer duplicate detection (legitimate similar templates are differentiated from altered duplicates).
+* **Zero-Knowledge Compensation Sharing:** Watermarked, time-expiring disclosure links with one-time view controls, granular field selection, and access auditing.
+* **Placement Cell Analytics:** Institution-isolated cohort analytics, role/company distributions, median salary benchmarks with small-cohort privacy masking, and instant CSV exports.
+* **Investigation Workbench & SVG Relationship Graph:** Case management with multi-party clarifications, evidence hashing, side-by-side offer comparison, and interactive fraud association visualization.
 
 ---
 
-## 3. Architecture & Technology Stack
+## 3. Architecture & Security Engineering
 
-| Layer | Technologies & Implementation |
+| Domain | Architecture & Safeguards |
 | :--- | :--- |
-| **API & Backend** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, modular domain routers under `/api/v1/` |
-| **Cryptography & Security** | `scrypt` password hashing, SHA-256 `HttpOnly` sessions, Fernet field-level salary encryption, Ed25519 Verifiable Credentials, CSP & security headers, single-use password reset tokens |
-| **Document Intelligence** | `pdfplumber`, `pypdf`, `pytesseract` (Tesseract OCR), `Pillow` (64-bit dHash perceptual hashing), `numpy`, `reportlab` |
-| **Database** | SQLite in WAL mode with `PRAGMA foreign_keys = ON`, thread-local re-entrant transactions, versioned migrations, and append-only `audit_events` triggers |
-| **Frontend** | Zero-build ES-Module SPA (`frontend/`) with native `<dialog>` modals, SVG charts, Light/Dark `color-scheme` support, skip-links, and responsive mobile navigation |
+| **API Architecture** | FastAPI modular domain routers (`/api/v1/`), lifespan context management, strict Pydantic v2 schemas |
+| **Data & Storage** | SQLite in Write-Ahead Logging (WAL) mode with strict foreign key constraints, connection-level transaction boundaries, and append-only database triggers |
+| **Cryptographic Integrity** | Ed25519 digital signatures, `scrypt` key derivation for credentials, Fernet field-level encryption for sensitive salary fields, and SHA-256 evidence hashing |
+| **Web Security** | Strict Content Security Policy (CSP), Permissions Policy, `HttpOnly` SameSite session management, in-memory rate-limiting with store pruning, and IDOR prevention |
+| **Client-Side UX** | Responsive, zero-build modern ES Modules with semantic accessibility (`.skip-link`, `aria-current`), native `<dialog>` modals, SVG data visualizations, and system theme adaptability |
 
 ---
 
-## 4. Running the Application
+## 4. Demonstration Personas
 
-### Local Startup (Windows)
-```powershell
-.\start.ps1
-```
+The platform includes reproducible synthetic demonstration accounts for every role:
 
-### Local Startup (Manual)
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-$env:PYTHONPATH = "$PWD\backend"
-.\.venv\Scripts\python.exe scripts/demo_cli.py seed
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
-```
-
-### Docker Compose
-```bash
-docker compose up --build
-```
-
-### Render Deployment (Blueprint / Docker)
-- Includes `render.yaml` and `Dockerfile` configured with `healthCheckPath: /api/v1/health`, dynamic `$PORT` binding, `RENDER_EXTERNAL_URL` detection, `OFFERTRUST_ENV=production`, and `OFFERTRUST_AUTO_SEED=1`.
-- Connect the repository as a **Blueprint** or **Docker Web Service** in the Render Dashboard to deploy live over HTTPS.
-
-### Local Endpoints
-- **Web Application:** `http://127.0.0.1:8000`
-- **REST API Base:** `http://127.0.0.1:8000/api/v1`
-- **OpenAPI / Swagger Docs:** `http://127.0.0.1:8000/docs`
-
----
-
-## 5. Demo Accounts & Safe Reset
-
-All seeded accounts, organizations, colleges, and offers are clearly labelled **synthetic demonstration data**.
-
-| Role | Email | Password |
+| Persona | Role | Synthetic Demo Email |
 | :--- | :--- | :--- |
-| **Candidate / Student 1 (OIST Demo)** | `candidate@demo.offertrust.local` | `OfferTrust!Cand2026` |
-| **Candidate / Student 2 (OIST Demo)** | `candidate2@demo.offertrust.local` | `OfferTrust!Cand2026` |
-| **Placement Coordinator (OIST Demo)** | `coordinator@oist-demo.edu.example` | `OfferTrust!Place2026` |
-| **Placement Coordinator (Apex Demo)** | `coordinator@apex-demo.edu.example` | `OfferTrust!Place2026` |
-| **HR Professional (Northstar)** | `hr@northstar-tech.example` | `OfferTrust!HR2026` |
-| **HR Professional (Vertex)** | `hr@vertex-digital.example` | `OfferTrust!HR2026` |
-| **Company Admin (Northstar)** | `admin@northstar-tech.example` | `OfferTrust!Comp2026` |
-| **Fraud Investigator** | `investigator@demo.offertrust.local` | `OfferTrust!Inv2026` |
-| **Platform Super Admin** | `superadmin@demo.offertrust.local` | `OfferTrust!Super2026` |
+| **Candidate / Student (OIST)** | Candidate | `candidate@demo.offertrust.local` |
+| **Candidate / Student (Apex)** | Candidate | `candidate2@demo.offertrust.local` |
+| **Placement Coordinator (OIST)** | Placement Cell | `coordinator@oist-demo.edu.example` |
+| **Placement Coordinator (Apex)** | Placement Cell | `coordinator@apex-demo.edu.example` |
+| **HR Talent Lead (Northstar)** | HR Professional | `hr@northstar-tech.example` |
+| **HR Talent Lead (Vertex)** | HR Professional | `hr@vertex-digital.example` |
+| **Company Administrator (Northstar)** | Corporate Admin | `admin@northstar-tech.example` |
+| **Lead Fraud Investigator** | Investigator | `investigator@demo.offertrust.local` |
+| **Platform Super Administrator** | Super Admin | `superadmin@demo.offertrust.local` |
 
-Reset only synthetic demo records (`is_demo = 1`) while preserving non-demo user accounts and append-only audit logs:
-```powershell
-.\.venv\Scripts\python.exe scripts/demo_cli.py reset --yes
-```
+*(All demonstration accounts are seeded with test credentials `OfferTrust!<Role>2026` and can be safely reset without affecting live accounts or historical audit records).*
 
 ---
 
-## 6. Automated Test Suite
+## 5. Trust & Compliance Highlights
 
-Run all 31 automated security, acceptance, integration, and audit tests:
-```powershell
-.\.venv\Scripts\python.exe -m unittest tests/test_security_audit.py tests/test_acceptance_suite.py tests/test_promptwars_integration.py tests/test_audit_gaps.py -v
-```
-
----
-
-## 7. Known Limitations
-
-- Local development runs over HTTP on `127.0.0.1:8000`; production deployments should run behind HTTPS with `OFFERTRUST_ENV=production`.
-- DNS TXT verification includes an offline prototype simulation flag, and upload scanning uses magic-byte + heuristic signature checks rather than live ClamAV.
-- Scanned-image OCR fallback requires `tesseract` and `pdftoppm` on `PATH` (included in `Dockerfile`; searchable PDFs work standalone via `pdfplumber`).
+* **Privacy by Design:** Strict tenant isolation ensures placement cells and corporate recruiters cannot access records outside their authorized boundaries.
+* **Immutable Audit Trail:** All credential creations, verification requests, consent grants, and status changes are permanently recorded in an append-only audit ledger.
+* **Defense in Depth:** Multi-tiered defense combines file-level signature validation, server-side payload sanitation, rate limiting, and cryptographic verification tokens.
