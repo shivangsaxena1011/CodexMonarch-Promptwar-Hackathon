@@ -69,6 +69,12 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir backend
 docker compose up --build
 ```
 
+### Option D: Deploy to Render (Blueprint / Docker)
+1. Push this repository to GitHub (already configured via `render.yaml` + `Dockerfile`).
+2. In the [Render Dashboard](https://dashboard.render.com), click **New +** → **Blueprint** (or **Web Service** → **Docker**), and select your GitHub repository.
+3. Render automatically reads `render.yaml` (Docker runtime with Tesseract OCR & Poppler, health check at `/api/v1/health`, `OFFERTRUST_ENV=production`, `OFFERTRUST_AUTO_SEED=1`, and dynamic `$PORT` binding).
+4. *(Optional)* For persistent SQLite storage across redeploys on a paid Render plan, attach a Disk mounted at `/app/backend/storage` and set `OFFERTRUST_STORAGE_DIR=/app/backend/storage`. On the free plan, OfferTrust automatically migrates and seeds synthetic demo data on every startup.
+
 ### Local URLs
 - **Frontend Web App:** `http://127.0.0.1:8000`
 - **Backend REST API:** `http://127.0.0.1:8000/api/v1`

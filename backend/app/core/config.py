@@ -18,8 +18,12 @@ for d in (STORAGE_DIR, UPLOAD_DIR, QUARANTINE_DIR, GENERATED_DIR, KEYS_DIR):
 DATABASE_PATH = Path(os.getenv("OFFERTRUST_DB_PATH", str(STORAGE_DIR / "offertrust.db")))
 APP_ENV = os.getenv("OFFERTRUST_ENV", "development")
 APP_HOST = os.getenv("OFFERTRUST_HOST", "127.0.0.1")
-APP_PORT = int(os.getenv("OFFERTRUST_PORT", "8000"))
-PUBLIC_BASE_URL = os.getenv("OFFERTRUST_PUBLIC_URL", f"http://{APP_HOST}:{APP_PORT}")
+APP_PORT = int(os.getenv("OFFERTRUST_PORT", os.getenv("PORT", "8000")))
+PUBLIC_BASE_URL = (
+    os.getenv("OFFERTRUST_PUBLIC_URL")
+    or os.getenv("RENDER_EXTERNAL_URL")
+    or f"http://{APP_HOST}:{APP_PORT}"
+)
 
 # Session & Security Settings
 SESSION_COOKIE_NAME = "offertrust_session"

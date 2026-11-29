@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core.config import PROJECT_ROOT
+from app.core.config import PROJECT_ROOT, PUBLIC_BASE_URL
 from app.core.migrations import run_migrations
 from app.routers import (
     analytics,
@@ -34,9 +34,17 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+_cors_origins = list(dict.fromkeys([
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+    PUBLIC_BASE_URL.rstrip("/"),
+]))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:8000", "http://localhost:8000", "http://127.0.0.1:3000", "http://localhost:3000"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

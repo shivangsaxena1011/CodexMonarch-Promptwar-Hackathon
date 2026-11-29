@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: offertrust-platform
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: OFFERTRUST_ENV
+        value: production
+      - key: OFFERTRUST_AUTO_SEED
+        value: "1"
+      - key: OFFERTRUST_MIN_COHORT_SIZE
+        value: "3"
