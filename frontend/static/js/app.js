@@ -212,8 +212,7 @@ async function renderApp() {
       await apiFetch("/auth/logout", { method: "POST" });
       currentUser = null;
       showToast("Signed out.");
-      navigate("/");
-      renderApp();
+      navigate("/login");
     };
   }
 

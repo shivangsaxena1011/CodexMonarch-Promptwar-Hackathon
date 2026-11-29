@@ -170,3 +170,33 @@ export function restoreSearchFocus(inputId, cursorPos) {
     el.setSelectionRange(cursorPos, cursorPos);
   }
 }
+
+export function formatMoney(val) {
+  if (val === null || val === undefined || val === "") return "—";
+  const raw = String(val).trim();
+  if (/^\d+(?:\.\d+)?$/.test(raw)) {
+    return `₹${Number(raw).toLocaleString("en-IN")}`;
+  }
+  return raw;
+}
+
+const FIELD_LABELS = {
+  has_other_offer: "Other Offer Exists",
+  company_name: "Company",
+  designation: "Designation",
+  annual_ctc: "Annual CTC",
+  base_salary: "Fixed Pay",
+  variable_comp: "Variable Pay",
+  joining_bonus: "Joining Bonus",
+  lifecycle_status: "Offer Status",
+  joining_date: "Joining Date",
+  overall_status: "Verification Status",
+};
+
+export function formatFieldLabel(key) {
+  return FIELD_LABELS[key] || String(key || "").replace(/_/g, " ");
+}
+
+export function formatFieldList(fields) {
+  return (fields || []).map(formatFieldLabel).join(", ");
+}

@@ -20,7 +20,7 @@ export function lifecycleBadge(status) {
   const s = String(status || "offered").toLowerCase();
   const valid = ["offered", "accepted", "declined", "withdrawn", "joined"];
   const cls = valid.includes(s) ? `lc-${s}` : "";
-  return `<span class="lc-badge ${cls}">Lifecycle: ${escapeHtml(s.charAt(0).toUpperCase() + s.slice(1))}</span>`;
+  return `<span class="lc-badge ${cls}">${escapeHtml(s.charAt(0).toUpperCase() + s.slice(1))}</span>`;
 }
 
 export function statusBadge(status) {

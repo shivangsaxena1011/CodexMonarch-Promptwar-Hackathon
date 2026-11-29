@@ -1,9 +1,9 @@
-/** HR Professional & Company Administrator Portals (Enterprise SaaS Workspace). */
-import { apiFetch, confirmDialog, escapeHtml, openModal, paginateItems, renderEmptyState, renderPaginationBar, restoreSearchFocus, showToast } from "./api.js";
+/** HR Professional & Company Administrator Portals (Clean Tabbed Enterprise SaaS Workspace). */
+import { apiFetch, confirmDialog, escapeHtml, formatFieldList, formatMoney, openModal, paginateItems, renderEmptyState, renderPaginationBar, restoreSearchFocus, showToast } from "./api.js";
 import { lifecycleBadge, showCredentialQrModal, statusBadge, verificationBadge } from "./components.js";
 import { openOfferDetailModal } from "./views_candidate.js";
 
-export async function renderHRDashboard(container, user, state = { inboxPage: 1 }) {
+export async function renderHRDashboard(container, user, state = { tab: "inbox", inboxPage: 1 }) {
   const [stats, inbox, consents, sentReqs, myInvs] = await Promise.all([
     apiFetch("/analytics/hr"),
     apiFetch("/issuer/verification-requests"),
@@ -13,10 +13,10 @@ export async function renderHRDashboard(container, user, state = { inboxPage: 1 
   ]);
 
   const primaryOrg = (user.organizations || [])[0];
-  const pgInbox = paginateItems(inbox.items, state.inboxPage, 6);
+  const pgInbox = paginateItems(inbox.items, state.inboxPage || 1, 6);
 
   const multiFields = [
-    ["has_other_offer", "Check if another offer exists"],
+    ["has_other_offer", "Other offer exists"],
     ["company_name", "Company identity"],
     ["designation", "Designation"],
     ["annual_ctc", "Total CTC"],
@@ -25,6 +25,104 @@ export async function renderHRDashboard(container, user, state = { inboxPage: 1 
     ["lifecycle_status", "Offer status"],
     ["joining_date", "Joining date"],
   ];
+
+  const renderTabBody = () => {
+    if (state.tab === "lookup") {
+      return `
+        <div class="grid-2" style="align-items:start;">
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:12px;">Candidate Offer Lookup & Consent Request</h3>
+            <form id="hr-comp-req-form">
+              <div class="form-group"><label for="hr-req-email">Candidate Email</label><input type="email" id="hr-req-email" value="candidate@demo.offertrust.local" required /></div>
+              <div class="form-group"><label for="hr-req-purpose">Purpose</label><input type="text" id="hr-req-purpose" placeholder="e.g., Verify competing offer before final revision" required minlength="5" /></div>
+              <div class="form-group">
+                <label>Requested Fields (Candidate controls approval)</label>
+                <div class="checkbox-grid">
+                  ${multiFields.map(([k, lbl]) => `<label class="checkbox-pill"><input type="checkbox" name="rfields" value="${k}" ${["has_other_offer", "annual_ctc", "lifecycle_status"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
+                </div>
+              </div>
+              <button class="btn btn-primary" type="submit">Send Consent Request</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:12px;">Authorized Disclosures Shared With You (${consents.items.length})</h3>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Authorized disclosures">
+              <table>
+                <thead><tr><th>Grant</th><th>Candidate</th><th>Permitted Fields</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${consents.items.map((g) => `
+                    <tr>
+                      <td class="mono">#${g.id}</td>
+                      <td>${escapeHtml(g.candidate_name || "Candidate")}</td>
+                      <td>${escapeHtml(formatFieldList(g.allowed_fields))}</td>
+                      <td>${statusBadge(g.status)}</td>
+                      <td><button type="button" class="btn btn-primary btn-sm view-comp-grant-btn" data-id="${g.id}">View</button></td>
+                    </tr>
+                  `).join("") || `<tr><td colspan="5">${renderEmptyState({ title: "No disclosures yet", description: "Approved candidate compensation disclosures appear here." })}</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    if (state.tab === "sent") {
+      return `
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Sent Multi-Offer / Compensation Requests (${sentReqs.items.length})</h3>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Sent requests">
+            <table>
+              <thead><tr><th>ID</th><th>Candidate</th><th>Offer</th><th>Requested Fields</th><th>Purpose</th><th>Status</th></tr></thead>
+              <tbody>
+                ${sentReqs.items.map((r) => `
+                  <tr>
+                    <td class="mono">#${r.id}</td>
+                    <td>${escapeHtml(r.candidate_name || "Candidate")}</td>
+                    <td class="mono" style="white-space:nowrap;">${escapeHtml(r.offer_code)}</td>
+                    <td>${escapeHtml(formatFieldList(r.requested_fields))}</td>
+                    <td>${escapeHtml(r.purpose)}</td>
+                    <td>${statusBadge(r.status)}</td>
+                  </tr>
+                `).join("") || `<tr><td colspan="6">${renderEmptyState({ title: "No requests sent", description: "Use the Multi-Offer Lookup tab to send a consent request." })}</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Verification Inbox (Issuer Attestations · ${inbox.items.length})</h3></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Verification inbox">
+          <table>
+            <thead><tr><th>Offer Code</th><th>Candidate</th><th>Designation</th><th>Stated CTC</th><th>Status</th><th>Decision</th></tr></thead>
+            <tbody>
+              ${pgInbox.items.map((a) => `
+                <tr>
+                  <td class="mono" style="white-space:nowrap;">${escapeHtml(a.offer_code)}</td>
+                  <td><strong>${escapeHtml(a.candidate_name)}</strong></td>
+                  <td>${escapeHtml(a.designation)}</td>
+                  <td class="mono" style="white-space:nowrap;">${escapeHtml(formatMoney(a.annual_ctc))}</td>
+                  <td>${statusBadge(a.status)}</td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-secondary btn-sm hr-inspect-btn" data-offer-id="${a.offer_id}">Inspect</button>
+                      ${a.status === "pending" ? `
+                        <button type="button" class="btn btn-primary btn-sm hr-confirm-btn" data-id="${a.id}">Confirm</button>
+                        <button type="button" class="btn btn-danger btn-sm hr-reject-btn" data-id="${a.id}">Reject</button>
+                      ` : `<span class="form-hint">${escapeHtml(a.remarks || "Decided")}</span>`}
+                    </div>
+                  </td>
+                </tr>
+              `).join("") || `<tr><td colspan="6">${renderEmptyState({ title: "Inbox clear", description: "No candidate verification requests in your organization inbox." })}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${renderPaginationBar(pgInbox, "hr-inb")}
+      </div>
+    `;
+  };
 
   container.innerHTML = `
     <div class="page-header">
@@ -54,97 +152,23 @@ export async function renderHRDashboard(container, user, state = { inboxPage: 1 
       <div class="kpi"><div class="kpi-label">Confirmed Attestations</div><div class="kpi-value">${stats.confirmed_attestations}</div></div>
     </div>
 
-    <div class="card">
-      <div class="card-header"><h3 class="card-title">Verification Inbox (Issuer Attestations · ${inbox.items.length})</h3></div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Verification inbox">
-        <table>
-          <thead><tr><th>Offer Code</th><th>Candidate</th><th>Designation</th><th>Stated CTC</th><th>Status</th><th>Decision</th></tr></thead>
-          <tbody>
-            ${pgInbox.items.map((a) => `
-              <tr>
-                <td class="mono">${escapeHtml(a.offer_code)}</td>
-                <td>${escapeHtml(a.candidate_name)}</td>
-                <td>${escapeHtml(a.designation)}</td>
-                <td class="mono">${escapeHtml(a.annual_ctc || "—")}</td>
-                <td>${statusBadge(a.status)}</td>
-                <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-secondary btn-sm hr-inspect-btn" data-offer-id="${a.offer_id}">Inspect</button>
-                  ${a.status === "pending" ? `
-                    <button type="button" class="btn btn-primary btn-sm hr-confirm-btn" data-id="${a.id}">Confirm & Mint</button>
-                    <button type="button" class="btn btn-danger btn-sm hr-reject-btn" data-id="${a.id}">Reject</button>
-                  ` : `<span class="form-hint">${escapeHtml(a.remarks || "Decided")}</span>`}
-                </td>
-              </tr>
-            `).join("") || `<tr><td colspan="6">${renderEmptyState({ title: "Inbox clear", description: "No candidate verification requests in your organization inbox." })}</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-      ${renderPaginationBar(pgInbox, "hr-inb")}
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn ${state.tab === "inbox" ? "active" : ""}" data-tab="inbox">Verification Inbox (${inbox.items.length})</button>
+      <button type="button" class="tab-btn ${state.tab === "lookup" ? "active" : ""}" data-tab="lookup">Multi-Offer Lookup & Disclosures (${consents.items.length})</button>
+      <button type="button" class="tab-btn ${state.tab === "sent" ? "active" : ""}" data-tab="sent">Sent Requests (${sentReqs.items.length})</button>
     </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px;">Candidate Offer Lookup & Consent Request</h3>
-        <form id="hr-comp-req-form">
-          <div class="form-group"><label for="hr-req-email">Candidate Email</label><input type="email" id="hr-req-email" value="candidate@demo.offertrust.local" required /></div>
-          <div class="form-group"><label for="hr-req-purpose">Purpose</label><input type="text" id="hr-req-purpose" placeholder="e.g., Verify competing offer before final revision" required minlength="5" /></div>
-          <div class="form-group">
-            <label>Requested Fields (Candidate controls approval)</label>
-            <div class="checkbox-grid">
-              ${multiFields.map(([k, lbl]) => `<label class="checkbox-pill"><input type="checkbox" name="rfields" value="${k}" ${["has_other_offer", "annual_ctc", "lifecycle_status"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
-            </div>
-          </div>
-          <button class="btn btn-primary" type="submit">Send Consent Request</button>
-        </form>
-      </div>
-
-      <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px;">Authorized Disclosures Shared With You</h3>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Authorized disclosures">
-          <table>
-            <thead><tr><th>Grant</th><th>Candidate</th><th>Permitted Fields</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              ${consents.items.map((g) => `
-                <tr>
-                  <td class="mono">#${g.id}</td>
-                  <td>${escapeHtml(g.candidate_name || "Candidate")}</td>
-                  <td><code>${escapeHtml(g.allowed_fields.join(", "))}</code></td>
-                  <td>${statusBadge(g.status)}</td>
-                  <td><button type="button" class="btn btn-primary btn-sm view-comp-grant-btn" data-id="${g.id}">View</button></td>
-                </tr>
-              `).join("") || `<tr><td colspan="5">No grants shared with you yet.</td></tr>`}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3 class="card-title" style="margin-bottom:12px;">Sent Multi-Offer / Compensation Requests (${sentReqs.items.length})</h3>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Sent requests">
-        <table>
-          <thead><tr><th>ID</th><th>Candidate</th><th>Offer</th><th>Requested Fields</th><th>Purpose</th><th>Status</th></tr></thead>
-          <tbody>
-            ${sentReqs.items.map((r) => `
-              <tr>
-                <td class="mono">#${r.id}</td>
-                <td>${escapeHtml(r.candidate_name || "Candidate")}</td>
-                <td class="mono">${escapeHtml(r.offer_code)}</td>
-                <td><code>${escapeHtml(r.requested_fields.join(", "))}</code></td>
-                <td>${escapeHtml(r.purpose)}</td>
-                <td>${statusBadge(r.status)}</td>
-              </tr>
-            `).join("") || `<tr><td colspan="6">No requests sent yet.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    ${renderTabBody()}
   `;
+
+  container.querySelectorAll(".tab-btn").forEach((b) => {
+    b.onclick = () => renderHRDashboard(container, user, { ...state, tab: b.dataset.tab });
+  });
 
   const prevInb = document.getElementById("hr-inb-prev");
   const nextInb = document.getElementById("hr-inb-next");
-  if (prevInb) prevInb.onclick = () => renderHRDashboard(container, user, { inboxPage: pgInbox.page - 1 });
-  if (nextInb) nextInb.onclick = () => renderHRDashboard(container, user, { inboxPage: pgInbox.page + 1 });
+  if (prevInb) prevInb.onclick = () => renderHRDashboard(container, user, { ...state, inboxPage: pgInbox.page - 1 });
+  if (nextInb) nextInb.onclick = () => renderHRDashboard(container, user, { ...state, inboxPage: pgInbox.page + 1 });
 
   container.querySelectorAll(".accept-inv-btn").forEach((b) => {
     b.onclick = async () => {
@@ -156,23 +180,26 @@ export async function renderHRDashboard(container, user, state = { inboxPage: 1 
     };
   });
 
-  document.getElementById("hr-comp-req-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const fields = [...e.target.querySelectorAll('input[name="rfields"]:checked')].map((x) => x.value);
-    if (!fields.length) { showToast("Select at least one field to request.", "error"); return; }
-    try {
-      await apiFetch("/compensation/requests", {
-        method: "POST",
-        body: {
-          candidate_email: document.getElementById("hr-req-email").value,
-          purpose: document.getElementById("hr-req-purpose").value,
-          requested_fields: fields,
-        },
-      });
-      showToast("Consent request sent to candidate!");
-      renderHRDashboard(container, user, state);
-    } catch (err) { showToast(err.message, "error"); }
-  };
+  const reqForm = document.getElementById("hr-comp-req-form");
+  if (reqForm) {
+    reqForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const fields = [...e.target.querySelectorAll('input[name="rfields"]:checked')].map((x) => x.value);
+      if (!fields.length) { showToast("Select at least one field to request.", "error"); return; }
+      try {
+        await apiFetch("/compensation/requests", {
+          method: "POST",
+          body: {
+            candidate_email: document.getElementById("hr-req-email").value,
+            purpose: document.getElementById("hr-req-purpose").value,
+            requested_fields: fields,
+          },
+        });
+        showToast("Consent request sent to candidate!");
+        renderHRDashboard(container, user, { ...state, tab: "sent" });
+      } catch (err) { showToast(err.message, "error"); }
+    };
+  }
 
   container.querySelectorAll(".hr-inspect-btn").forEach((b) => (b.onclick = () => openOfferDetailModal(Number(b.dataset.offerId))));
 
@@ -222,7 +249,7 @@ export async function renderHRDashboard(container, user, state = { inboxPage: 1 
           <div class="watermark-box" style="margin-bottom:14px;"><strong style="font-size:0.82rem;">${escapeHtml(d.watermark)}</strong></div>
           <p class="page-sub" style="margin-bottom:10px;">Purpose: ${escapeHtml(d.purpose)} · Expires: ${escapeHtml(d.expires_at)}</p>
           <div class="table-wrap">
-            <table>${Object.entries(d.disclosed_data).map(([k, v]) => `<tr><th>${escapeHtml(k.replace(/_/g, " "))}</th><td class="mono">${escapeHtml(String(v))}</td></tr>`).join("")}</table>
+            <table>${Object.entries(d.disclosed_data).map(([k, v]) => `<tr><th>${escapeHtml(k.replace(/_/g, " "))}</th><td class="mono">${escapeHtml(k.includes("salary") || k.includes("ctc") || k.includes("bonus") || k.includes("comp") ? formatMoney(v) : String(v))}</td></tr>`).join("")}</table>
           </div>
         `);
       } catch (err) { showToast(err.message, "error"); }
@@ -230,92 +257,127 @@ export async function renderHRDashboard(container, user, state = { inboxPage: 1 
   });
 }
 
-export async function renderHRIssueOffer(container, user, state = { q: "", page: 1 }) {
+export async function renderHRIssueOffer(container, user, state = { tab: "ledger", q: "", page: 1 }) {
   const orgId = user.primary_org_id || 1;
   const offers = await apiFetch("/offers");
   const term = state.q.trim().toLowerCase();
   const filtered = term
     ? offers.items.filter((o) => [o.offer_code, o.candidate_name, o.designation].some((v) => String(v || "").toLowerCase().includes(term)))
     : offers.items;
-  const pg = paginateItems(filtered, state.page, 8);
+  const pg = paginateItems(filtered, state.page || 1, 8);
+
+  const renderTabBody = () => {
+    if (state.tab === "issue") {
+      return `
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Issue New Official Offer</h3>
+          <form id="hr-issue-form" class="form-grid">
+            <div class="form-group"><label>Unique Offer ID (optional auto-generated)</label><input type="text" name="offer_code" placeholder="e.g., NS-2026-8801" /></div>
+            <div class="form-group"><label>Candidate Name</label><input type="text" name="candidate_name" required /></div>
+            <div class="form-group"><label>Candidate Email</label><input type="email" name="candidate_email" value="candidate@demo.offertrust.local" required /></div>
+            <div class="form-group"><label>Job Designation</label><input type="text" name="designation" value="Senior Software Engineer" required /></div>
+            <div class="form-group"><label>Department</label><input type="text" name="department" value="Engineering" required /></div>
+            <div class="form-group"><label>Work Location</label><input type="text" name="work_location" value="Bengaluru, India" required /></div>
+            <div class="form-group"><label>Issue Date</label><input type="date" name="issue_date" value="2026-11-29" required /></div>
+            <div class="form-group"><label>Joining Date</label><input type="date" name="joining_date" value="2027-01-10" required /></div>
+            <div class="form-group"><label>Annual CTC</label><input type="text" name="annual_ctc" value="2800000" required /></div>
+            <div class="form-group"><label>Base Salary</label><input type="text" name="base_salary" value="2300000" required /></div>
+            <div class="form-group"><label>Variable Comp</label><input type="text" name="variable_comp" value="300000" /></div>
+            <div class="form-group"><label>Joining Bonus</label><input type="text" name="joining_bonus" value="200000" /></div>
+            <div style="grid-column:1/-1;"><button class="btn btn-primary" type="submit">Issue Official Offer & Mint Ed25519 Credential</button></div>
+          </form>
+        </div>
+      `;
+    }
+    return `
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Organization Offers Ledger (${filtered.length})</h3>
+          <input type="search" id="hr-ledger-search" placeholder="Search offer code, candidate, role..." value="${escapeHtml(state.q)}" style="max-width:260px;" />
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Organization offers ledger">
+          <table>
+            <thead><tr><th>Offer Code</th><th>Candidate</th><th>Designation</th><th>Annual CTC</th><th>Verification</th><th>Lifecycle</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${pg.items.map((o) => `
+                <tr>
+                  <td class="mono" style="white-space:nowrap;">${escapeHtml(o.offer_code)}</td>
+                  <td style="white-space:nowrap;"><strong>${escapeHtml(o.candidate_name)}</strong></td>
+                  <td>${escapeHtml(o.designation)}</td>
+                  <td class="mono" style="white-space:nowrap;">${escapeHtml(formatMoney(o.annual_ctc))}</td>
+                  <td>${verificationBadge(o.overall_status)}</td>
+                  <td>${lifecycleBadge(o.lifecycle_status)}</td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-secondary btn-sm hr-offer-inspect-btn" data-id="${o.id}">Inspect</button>
+                      <details class="action-menu">
+                        <summary aria-label="More actions for ${escapeHtml(o.offer_code)}">⋯</summary>
+                        <div class="action-menu-list">
+                          <button type="button" class="action-menu-item hr-offer-edit-btn" data-id="${o.id}">Correct Fields</button>
+                          <a class="action-menu-item" href="/api/v1/offers/${o.id}/download-pdf" target="_blank" rel="noopener">Download PDF</a>
+                          ${o.credential_uid ? `<button type="button" class="action-menu-item hr-qr-btn" data-uid="${escapeHtml(o.credential_uid)}">View QR Credential</button>` : ""}
+                          ${o.lifecycle_status !== "joined" && o.lifecycle_status !== "withdrawn" ? `<button type="button" class="action-menu-item hr-joined-btn" data-id="${o.id}">Mark Joined</button>` : ""}
+                          ${o.lifecycle_status !== "withdrawn" ? `<button type="button" class="action-menu-item danger hr-withdraw-btn" data-id="${o.id}">Withdraw Offer</button>` : ""}
+                          ${o.overall_status !== "revoked" ? `<button type="button" class="action-menu-item danger hr-revoke-offer-btn" data-id="${o.id}">Revoke Offer</button>` : ""}
+                        </div>
+                      </details>
+                    </div>
+                  </td>
+                </tr>
+              `).join("") || `<tr><td colspan="7">${renderEmptyState({ title: "No offers found", description: "Issue a new official offer or clear your search." })}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${renderPaginationBar(pg, "hr-led")}
+      </div>
+    `;
+  };
 
   container.innerHTML = `
     <div class="page-header">
       <div><h1 class="page-title">Company Offer Records & Issuance</h1><p class="page-sub">Issue unique official offer IDs, generate signed PDFs + Ed25519 credentials, and manage lifecycle updates.</p></div>
-    </div>
-    <div class="card">
-      <h3 class="card-title" style="margin-bottom:12px;">Issue New Official Offer</h3>
-      <form id="hr-issue-form" class="form-grid">
-        <div class="form-group"><label>Unique Offer ID (optional auto-generated)</label><input type="text" name="offer_code" placeholder="e.g., NS-2026-8801" /></div>
-        <div class="form-group"><label>Candidate Name</label><input type="text" name="candidate_name" required /></div>
-        <div class="form-group"><label>Candidate Email</label><input type="email" name="candidate_email" value="candidate@demo.offertrust.local" required /></div>
-        <div class="form-group"><label>Job Designation</label><input type="text" name="designation" value="Senior Software Engineer" required /></div>
-        <div class="form-group"><label>Department</label><input type="text" name="department" value="Engineering" required /></div>
-        <div class="form-group"><label>Work Location</label><input type="text" name="work_location" value="Bengaluru, India" required /></div>
-        <div class="form-group"><label>Issue Date</label><input type="date" name="issue_date" value="2026-11-29" required /></div>
-        <div class="form-group"><label>Joining Date</label><input type="date" name="joining_date" value="2027-01-10" required /></div>
-        <div class="form-group"><label>Annual CTC</label><input type="text" name="annual_ctc" value="2800000" required /></div>
-        <div class="form-group"><label>Base Salary</label><input type="text" name="base_salary" value="2300000" required /></div>
-        <div class="form-group"><label>Variable Comp</label><input type="text" name="variable_comp" value="300000" /></div>
-        <div class="form-group"><label>Joining Bonus</label><input type="text" name="joining_bonus" value="200000" /></div>
-        <div style="grid-column:1/-1;"><button class="btn btn-primary" type="submit">Issue Official Offer & Mint Ed25519 Credential</button></div>
-      </form>
+      <button type="button" class="btn btn-primary" id="hr-toggle-issue-btn">${state.tab === "issue" ? "← Back to Offers Ledger" : "+ Issue Official Offer"}</button>
     </div>
 
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">Organization Offers Ledger (${filtered.length})</h3>
-        <input type="search" id="hr-ledger-search" placeholder="Search offer code, candidate, role..." value="${escapeHtml(state.q)}" style="max-width:260px;" />
-      </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Organization offers ledger">
-        <table>
-          <thead><tr><th>Offer Code</th><th>Candidate</th><th>Designation</th><th>Verification</th><th>Lifecycle</th><th>Actions</th></tr></thead>
-          <tbody>
-            ${pg.items.map((o) => `
-              <tr>
-                <td class="mono">${escapeHtml(o.offer_code)}</td>
-                <td>${escapeHtml(o.candidate_name)}</td>
-                <td>${escapeHtml(o.designation)}</td>
-                <td>${verificationBadge(o.overall_status)}</td>
-                <td>${lifecycleBadge(o.lifecycle_status)}</td>
-                <td style="display:flex;gap:5px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-secondary btn-sm hr-offer-inspect-btn" data-id="${o.id}">Inspect</button>
-                  <button type="button" class="btn btn-secondary btn-sm hr-offer-edit-btn" data-id="${o.id}">Correct</button>
-                  <a class="btn btn-secondary btn-sm" href="/api/v1/offers/${o.id}/download-pdf" target="_blank" rel="noopener">PDF</a>
-                  ${o.credential_uid ? `<button type="button" class="btn btn-primary btn-sm hr-qr-btn" data-uid="${escapeHtml(o.credential_uid)}">QR</button>` : ""}
-                  ${o.lifecycle_status !== "joined" && o.lifecycle_status !== "withdrawn" ? `<button type="button" class="btn btn-secondary btn-sm hr-joined-btn" data-id="${o.id}">Mark Joined</button>` : ""}
-                  ${o.lifecycle_status !== "withdrawn" ? `<button type="button" class="btn btn-secondary btn-sm hr-withdraw-btn" data-id="${o.id}">Withdraw</button>` : ""}
-                  ${o.overall_status !== "revoked" ? `<button type="button" class="btn btn-danger btn-sm hr-revoke-offer-btn" data-id="${o.id}">Revoke</button>` : ""}
-                </td>
-              </tr>
-            `).join("") || `<tr><td colspan="6">${renderEmptyState({ title: "No offers found", description: "Issue a new official offer above or clear your search." })}</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-      ${renderPaginationBar(pg, "hr-led")}
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn ${state.tab === "ledger" ? "active" : ""}" data-tab="ledger">Offers Ledger (${offers.items.length})</button>
+      <button type="button" class="tab-btn ${state.tab === "issue" ? "active" : ""}" data-tab="issue">Issue Official Offer</button>
     </div>
+
+    ${renderTabBody()}
   `;
 
-  document.getElementById("hr-ledger-search").oninput = async (e) => {
-    const pos = e.target.selectionStart;
-    await renderHRIssueOffer(container, user, { q: e.target.value, page: 1 });
-    restoreSearchFocus("hr-ledger-search", pos);
-  };
+  document.getElementById("hr-toggle-issue-btn").onclick = () => renderHRIssueOffer(container, user, { ...state, tab: state.tab === "issue" ? "ledger" : "issue" });
+  container.querySelectorAll(".tab-btn").forEach((b) => {
+    b.onclick = () => renderHRIssueOffer(container, user, { ...state, tab: b.dataset.tab });
+  });
+
+  const ledSearch = document.getElementById("hr-ledger-search");
+  if (ledSearch) {
+    ledSearch.oninput = async (e) => {
+      const pos = e.target.selectionStart;
+      await renderHRIssueOffer(container, user, { ...state, q: e.target.value, page: 1 });
+      restoreSearchFocus("hr-ledger-search", pos);
+    };
+  }
   const prevLed = document.getElementById("hr-led-prev");
   const nextLed = document.getElementById("hr-led-next");
   if (prevLed) prevLed.onclick = () => renderHRIssueOffer(container, user, { ...state, page: pg.page - 1 });
   if (nextLed) nextLed.onclick = () => renderHRIssueOffer(container, user, { ...state, page: pg.page + 1 });
 
-  document.getElementById("hr-issue-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const raw = Object.fromEntries(new FormData(e.target).entries());
-    if (!raw.offer_code) delete raw.offer_code;
-    try {
-      const res = await apiFetch("/offers/issue", { method: "POST", body: { organization_id: orgId, ...raw } });
-      showToast(`Issued Offer ${res.offer_code} with Credential ${res.credential.credential_uid}!`);
-      renderHRIssueOffer(container, user, state);
-    } catch (err) { showToast(err.message, "error"); }
-  };
+  const issueForm = document.getElementById("hr-issue-form");
+  if (issueForm) {
+    issueForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const raw = Object.fromEntries(new FormData(e.target).entries());
+      if (!raw.offer_code) delete raw.offer_code;
+      try {
+        const res = await apiFetch("/offers/issue", { method: "POST", body: { organization_id: orgId, ...raw } });
+        showToast(`Issued Offer ${res.offer_code} with Credential ${res.credential.credential_uid}!`);
+        renderHRIssueOffer(container, user, { ...state, tab: "ledger" });
+      } catch (err) { showToast(err.message, "error"); }
+    };
+  }
 
   container.querySelectorAll(".hr-qr-btn").forEach((b) => (b.onclick = () => showCredentialQrModal(b.dataset.uid)));
   container.querySelectorAll(".hr-offer-inspect-btn").forEach((b) => (b.onclick = () => openOfferDetailModal(Number(b.dataset.id))));
@@ -454,13 +516,13 @@ export async function renderCompanyAdminPortal(container, user) {
       <div class="kpi"><div class="kpi-label">Active Members</div><div class="kpi-value">${detail.members.filter((m) => m.is_active).length}</div></div>
     </div>
 
-    <div class="grid-2">
+    <div class="grid-2" style="align-items:start;">
       <div class="card">
         <div class="card-header"><h3 class="card-title">DNS TXT Domain Ownership Verification</h3></div>
         ${detail.domains.map((d) => `
           <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;margin-bottom:10px;">
             <div style="display:flex;justify-content:space-between;align-items:center;"><strong>${escapeHtml(d.domain)}</strong> ${statusBadge(d.status)}</div>
-            <p class="mono" style="font-size:0.78rem;margin:6px 0;">Host: ${escapeHtml(d.txt_record_host)}<br/>TXT Value: ${escapeHtml(d.txt_record_value)}</p>
+            <p class="mono" style="font-size:0.78rem;margin:6px 0;word-break:break-all;">Host: ${escapeHtml(d.txt_record_host)}<br/>TXT Value: ${escapeHtml(d.txt_record_value)}</p>
             ${d.status !== "verified" ? `<button type="button" class="btn btn-primary btn-sm verify-dns-btn" data-id="${d.id}">Verify DNS TXT (Local Prototype Check)</button>` : `<span class="form-hint">Verified at ${escapeHtml(d.verified_at)}</span>`}
           </div>
         `).join("")}

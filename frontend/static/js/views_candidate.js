@@ -1,5 +1,5 @@
 /** Candidate Portal Views: Dashboard, Upload, Multi-Offer Workspace + Lifecycle + Comparison, Wallet/QR, Compensation/Consent, Salary Intelligence, Fraud Reporting & Appeals, Profile & Security. */
-import { apiFetch, confirmDialog, escapeHtml, openModal, paginateItems, renderEmptyState, renderPaginationBar, showToast } from "./api.js";
+import { apiFetch, confirmDialog, escapeHtml, formatFieldLabel, formatFieldList, formatMoney, openModal, paginateItems, renderEmptyState, renderPaginationBar, showToast } from "./api.js";
 import { lifecycleBadge, renderBarChart, renderDonutBreakdown, showCredentialQrModal, statusBadge, verificationBadge } from "./components.js";
 
 export async function renderCandidateDashboard(container, navigate) {
@@ -69,7 +69,7 @@ export async function renderCandidateDashboard(container, navigate) {
         ${pendingReqs.slice(0, 3).map((r) => `
           <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;margin-bottom:8px;">
             <div style="display:flex;justify-content:space-between;"><strong>${escapeHtml(r.requester_org_name)}</strong> ${statusBadge(r.status)}</div>
-            <p class="form-hint" style="margin-top:4px;">${escapeHtml(r.purpose)} · Fields: <code>${escapeHtml(r.requested_fields.join(", "))}</code></p>
+            <p class="form-hint" style="margin-top:4px;">${escapeHtml(r.purpose)} · Fields: ${escapeHtml(formatFieldList(r.requested_fields))}</p>
           </div>
         `).join("") || `<p class="page-sub">No pending HR compensation requests.</p>`}
       </div>
@@ -92,15 +92,17 @@ export async function renderCandidateDashboard(container, navigate) {
           <tbody>
             ${offers.items.slice(0, 6).map((o) => `
               <tr>
-                <td class="mono">${escapeHtml(o.offer_code)}</td>
+                <td class="mono" style="white-space:nowrap;">${escapeHtml(o.offer_code)}</td>
                 <td><strong>${escapeHtml(o.company_name)}</strong></td>
                 <td>${escapeHtml(o.designation)}</td>
-                <td class="mono">${escapeHtml(o.annual_ctc || "—")}</td>
+                <td class="mono" style="white-space:nowrap;">${escapeHtml(formatMoney(o.annual_ctc))}</td>
                 <td>${verificationBadge(o.overall_status)}</td>
                 <td>${lifecycleBadge(o.lifecycle_status)}</td>
-                <td style="display:flex;gap:6px;">
-                  <button type="button" class="btn btn-secondary btn-sm view-offer-btn" data-id="${o.id}">Inspect</button>
-                  ${o.credential_uid ? `<button type="button" class="btn btn-primary btn-sm qr-btn" data-uid="${escapeHtml(o.credential_uid)}">QR</button>` : ""}
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn btn-secondary btn-sm view-offer-btn" data-id="${o.id}">Inspect</button>
+                    ${o.credential_uid ? `<button type="button" class="btn btn-primary btn-sm qr-btn" data-uid="${escapeHtml(o.credential_uid)}">QR</button>` : ""}
+                  </div>
                 </td>
               </tr>
             `).join("") || `<tr><td colspan="7">${renderEmptyState({ title: "No offers uploaded yet", description: "Upload your first offer letter PDF or image to run verification checks." })}</td></tr>`}
@@ -126,15 +128,26 @@ export async function renderCandidateUpload(container) {
     </div>
     <div class="card">
       <form id="upload-offer-form">
-        <div class="form-group">
-          <label for="offer-file-input">Select Offer Document (PDF / PNG / JPG)</label>
-          <input type="file" id="offer-file-input" accept=".pdf,.png,.jpg,.jpeg" required />
+        <div class="upload-dropzone" id="upload-dropzone">
+          <div style="font-weight:700;margin-bottom:4px;">Drop your offer letter here, or browse</div>
+          <p class="form-hint" style="margin-bottom:12px;">Supported formats: PDF, PNG, JPG/JPEG · Maximum size: 10 MB</p>
+          <input type="file" id="offer-file-input" accept=".pdf,.png,.jpg,.jpeg" required style="max-width:340px;margin:0 auto;" />
         </div>
         <button class="btn btn-primary" type="submit" id="upload-submit-btn">Upload & Run Document Intelligence</button>
       </form>
     </div>
     <div id="upload-analysis-output"></div>
   `;
+
+  const dz = document.getElementById("upload-dropzone");
+  const fi = document.getElementById("offer-file-input");
+  dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("dragover"); };
+  dz.ondragleave = () => dz.classList.remove("dragover");
+  dz.ondrop = (e) => {
+    e.preventDefault();
+    dz.classList.remove("dragover");
+    if (e.dataTransfer?.files?.length) fi.files = e.dataTransfer.files;
+  };
 
   document.getElementById("upload-offer-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -263,17 +276,24 @@ export async function renderCandidateOffers(container, query = { page: 1 }) {
             ${pg.items.map((o) => `
               <tr>
                 <td><input type="checkbox" class="cmp-check" value="${o.id}" aria-label="Select ${escapeHtml(o.offer_code)} for comparison" ${o.overall_status === "verified" ? "checked" : ""}/></td>
-                <td><strong>${escapeHtml(o.company_name)}</strong><div class="mono" style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.offer_code)}</div></td>
+                <td><strong>${escapeHtml(o.company_name)}</strong><div class="mono" style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;">${escapeHtml(o.offer_code)}</div></td>
                 <td>${escapeHtml(o.designation)}</td>
-                <td class="mono">${escapeHtml(o.annual_ctc || "—")}<div style="font-size:0.73rem;color:var(--text-muted);">F:${escapeHtml(o.base_salary || "—")} · V:${escapeHtml(o.variable_comp || "—")} · B:${escapeHtml(o.joining_bonus || "—")}</div></td>
-                <td>${escapeHtml(o.work_location || "—")}<div class="mono" style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(o.joining_date || "—")}</div></td>
+                <td class="mono" style="white-space:nowrap;">${escapeHtml(formatMoney(o.annual_ctc))}<div style="font-size:0.72rem;color:var(--text-muted);">F:${escapeHtml(formatMoney(o.base_salary))} · V:${escapeHtml(formatMoney(o.variable_comp))} · B:${escapeHtml(formatMoney(o.joining_bonus))}</div></td>
+                <td>${escapeHtml(o.work_location || "—")}<div class="mono" style="font-size:0.74rem;color:var(--text-muted);white-space:nowrap;">${escapeHtml(o.joining_date || "—")}</div></td>
                 <td>${verificationBadge(o.overall_status)}</td>
                 <td>${lifecycleBadge(o.lifecycle_status)}</td>
-                <td style="display:flex;gap:5px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-secondary btn-sm inspect-btn" data-id="${o.id}">Details</button>
-                  <button type="button" class="btn btn-secondary btn-sm lifecycle-btn" data-id="${o.id}" data-code="${escapeHtml(o.offer_code)}">Lifecycle</button>
-                  <a class="btn btn-secondary btn-sm" href="/api/v1/offers/${o.id}/download-pdf" target="_blank" rel="noopener">PDF</a>
-                  ${o.credential_uid ? `<button type="button" class="btn btn-primary btn-sm qr-btn" data-uid="${escapeHtml(o.credential_uid)}">QR</button>` : ""}
+                <td>
+                  <div class="row-actions">
+                    <button type="button" class="btn btn-secondary btn-sm inspect-btn" data-id="${o.id}">Details</button>
+                    <details class="action-menu">
+                      <summary aria-label="More actions for ${escapeHtml(o.offer_code)}">⋯</summary>
+                      <div class="action-menu-list">
+                        <button type="button" class="action-menu-item lifecycle-btn" data-id="${o.id}" data-code="${escapeHtml(o.offer_code)}">Update Lifecycle</button>
+                        <a class="action-menu-item" href="/api/v1/offers/${o.id}/download-pdf" target="_blank" rel="noopener">Download PDF</a>
+                        ${o.credential_uid ? `<button type="button" class="action-menu-item qr-btn" data-uid="${escapeHtml(o.credential_uid)}">View QR Credential</button>` : ""}
+                      </div>
+                    </details>
+                  </div>
                 </td>
               </tr>
             `).join("") || `<tr><td colspan="8">${renderEmptyState({ title: "No offers match your filter", description: "Adjust search filters or upload a new offer letter." })}</td></tr>`}
@@ -314,10 +334,10 @@ export async function renderCandidateOffers(container, query = { page: 1 }) {
       ["Verification Status", (o) => verificationBadge(o.overall_status)],
       ["Lifecycle Status", (o) => lifecycleBadge(o.lifecycle_status)],
       ["Designation", (o) => escapeHtml(o.designation)],
-      ["Total Annual CTC", (o) => `<strong class="mono">${escapeHtml(o.annual_ctc || "—")}</strong>`],
-      ["Fixed / Base Salary", (o) => `<span class="mono">${escapeHtml(o.base_salary || "—")}</span>`],
-      ["Variable Compensation", (o) => `<span class="mono">${escapeHtml(o.variable_comp || "—")}</span>`],
-      ["Joining Bonus", (o) => `<span class="mono">${escapeHtml(o.joining_bonus || "—")}</span>`],
+      ["Total Annual CTC", (o) => `<strong class="mono">${escapeHtml(formatMoney(o.annual_ctc))}</strong>`],
+      ["Fixed / Base Salary", (o) => `<span class="mono">${escapeHtml(formatMoney(o.base_salary))}</span>`],
+      ["Variable Compensation", (o) => `<span class="mono">${escapeHtml(formatMoney(o.variable_comp))}</span>`],
+      ["Joining Bonus", (o) => `<span class="mono">${escapeHtml(formatMoney(o.joining_bonus))}</span>`],
       ["Work Location", (o) => escapeHtml(o.work_location || "—")],
       ["Joining Date", (o) => `<span class="mono">${escapeHtml(o.joining_date || "—")}</span>`],
     ];
@@ -403,8 +423,8 @@ export async function openOfferDetailModal(offerId) {
           <tr><th>Candidate</th><td>${escapeHtml(o.candidate_name)} <span class="mono">(${escapeHtml(o.candidate_email || "Protected")})</span></td></tr>
           <tr><th>Designation</th><td>${escapeHtml(o.designation)} · ${escapeHtml(o.department || "General")}</td></tr>
           <tr><th>Work Location</th><td>${escapeHtml(o.work_location || "—")}</td></tr>
-          <tr><th>Annual CTC</th><td class="mono"><strong>${escapeHtml(o.annual_ctc || "—")}</strong></td></tr>
-          <tr><th>Base / Variable / Bonus</th><td class="mono">${escapeHtml(o.base_salary || "—")} / ${escapeHtml(o.variable_comp || "—")} / ${escapeHtml(o.joining_bonus || "—")}</td></tr>
+          <tr><th>Annual CTC</th><td class="mono"><strong>${escapeHtml(formatMoney(o.annual_ctc))}</strong></td></tr>
+          <tr><th>Base / Variable / Bonus</th><td class="mono">${escapeHtml(formatMoney(o.base_salary))} / ${escapeHtml(formatMoney(o.variable_comp))} / ${escapeHtml(formatMoney(o.joining_bonus))}</td></tr>
           <tr><th>Issue / Joining Date</th><td class="mono">${escapeHtml(o.issue_date || "—")} → ${escapeHtml(o.joining_date || "—")}</td></tr>
           <tr><th>Signatory</th><td>${escapeHtml(o.signatory_name || "—")} (${escapeHtml(o.signatory_designation || "—")})</td></tr>
         </table>
@@ -464,7 +484,7 @@ export async function renderCandidateWallet(container) {
   container.querySelectorAll(".wallet-qr-btn").forEach((b) => (b.onclick = () => showCredentialQrModal(b.dataset.uid)));
 }
 
-export async function renderCandidateCompensation(container) {
+export async function renderCandidateCompensation(container, activeTab = "requests") {
   const [me, offers, reqs, consents, history] = await Promise.all([
     apiFetch("/auth/me"), apiFetch("/offers"), apiFetch("/compensation/requests"), apiFetch("/compensation/consents"), apiFetch("/compensation/access-history"),
   ]);
@@ -480,6 +500,94 @@ export async function renderCandidateCompensation(container) {
     ["lifecycle_status", "Offer lifecycle status"],
     ["joining_date", "Joining date"],
   ];
+
+  const renderTabBody = () => {
+    if (activeTab === "grants") {
+      return `
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Active & Past Consent Grants (${consents.items.length})</h3>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Consent grants">
+            <table>
+              <thead><tr><th>ID</th><th>Offer</th><th>Recipient</th><th>Allowed Fields</th><th>Mode / Expires</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${consents.items.map((g) => `
+                  <tr>
+                    <td class="mono">#${g.id}</td>
+                    <td class="mono" style="white-space:nowrap;">${escapeHtml(g.offer_code)}</td>
+                    <td>${escapeHtml(g.recipient_email)}</td>
+                    <td>${escapeHtml(formatFieldList(g.allowed_fields))}</td>
+                    <td class="mono" style="white-space:nowrap;">${escapeHtml(g.access_mode)} · ${escapeHtml(g.expires_at.slice(0, 10))}</td>
+                    <td>${statusBadge(g.status)}</td>
+                    <td>${g.status === "active" ? `<button type="button" class="btn btn-danger btn-sm revoke-consent-btn" data-id="${g.id}">Revoke</button>` : "—"}</td>
+                  </tr>
+                `).join("") || `<tr><td colspan="7">${renderEmptyState({ title: "No consent grants yet", description: "Approve a request or create a direct share grant." })}</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    if (activeTab === "history") {
+      return `
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Compensation Access Audit History (${history.items.length})</h3>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Compensation access audit history">
+            <table>
+              <thead><tr><th>Timestamp</th><th>Accessor</th><th>Offer</th><th>Fields Accessed</th><th>Result</th></tr></thead>
+              <tbody>
+                ${history.items.map((h) => `<tr><td class="mono" style="white-space:nowrap;">${escapeHtml(h.accessed_at)}</td><td>${escapeHtml(h.accessor_email)}</td><td class="mono" style="white-space:nowrap;">${escapeHtml(h.offer_code)}</td><td>${escapeHtml(formatFieldList(h.fields_accessed) || "None")}</td><td>${statusBadge(h.access_result)}</td></tr>`).join("") || `<tr><td colspan="5">${renderEmptyState({ title: "No access events yet", description: "Every granted or denied access attempt is logged here." })}</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    return `
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Create Granular Share Grant</h3>
+          <form id="direct-share-form">
+            <div class="form-group">
+              <label>Select Offer</label>
+              <select id="share-offer-id" required>
+                ${offers.items.map((o) => `<option value="${o.id}">${escapeHtml(o.offer_code)} — ${escapeHtml(o.company_name)} (${escapeHtml(o.overall_status.replace(/_/g, " "))} · #${o.id})</option>`).join("")}
+              </select>
+            </div>
+            <div class="form-group"><label>Recipient Recruiter Email</label><input type="email" id="share-email" value="hr@vertex-digital.example" required /></div>
+            <div class="form-group"><label>Purpose</label><input type="text" id="share-purpose" placeholder="e.g., Competing offer verification" required minlength="5" /></div>
+            <div class="form-group">
+              <label>Access Duration</label>
+              <select id="share-mode"><option value="one_time">One-time access</option><option value="24h" selected>24-hour access</option><option value="7d">7-day access</option></select>
+            </div>
+            <div class="form-group">
+              <label>Select Exact Fields to Disclose</label>
+              <div class="checkbox-grid">
+                ${allFields.map(([k, lbl]) => `<label class="checkbox-pill"><input type="checkbox" name="fields" value="${k}" ${["has_other_offer", "base_salary", "annual_ctc"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
+              </div>
+            </div>
+            <button class="btn btn-primary" type="submit">Grant Field-Level Access</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" style="margin-bottom:12px;">Incoming HR Multi-Offer & Compensation Requests</h3>
+          ${reqs.items.length ? reqs.items.map((r) => `
+            <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;"><strong>${escapeHtml(r.requester_org_name)}</strong> ${statusBadge(r.status)}</div>
+              <p class="form-hint" style="margin:4px 0;">Purpose: ${escapeHtml(r.purpose)}</p>
+              <p style="font-size:0.82rem;margin:6px 0;">Requested: <strong>${escapeHtml(formatFieldList(r.requested_fields))}</strong></p>
+              ${r.status === "pending" ? `
+                <div style="display:flex;gap:8px;margin-top:8px;">
+                  <button type="button" class="btn btn-primary btn-sm approve-comp-btn" data-id="${r.id}" data-fields='${JSON.stringify(r.requested_fields)}'>Review & Approve</button>
+                  <button type="button" class="btn btn-danger btn-sm reject-comp-btn" data-id="${r.id}">Decline</button>
+                </div>
+              ` : ""}
+            </div>
+          `).join("") : `<p class="page-sub">No incoming HR verification requests.</p>`}
+        </div>
+      </div>
+    `;
+  };
 
   container.innerHTML = `
     <div class="page-header">
@@ -497,84 +605,18 @@ export async function renderCandidateCompensation(container) {
       </div>
     ` : ""}
 
-    <div class="grid-2">
-      <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px;">Create Granular Share Grant</h3>
-        <form id="direct-share-form">
-          <div class="form-group">
-            <label>Select Offer</label>
-            <select id="share-offer-id" required>
-              ${offers.items.map((o) => `<option value="${o.id}">${escapeHtml(o.offer_code)} — ${escapeHtml(o.company_name)} (${escapeHtml(o.designation)})</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-group"><label>Recipient Recruiter Email</label><input type="email" id="share-email" value="hr@vertex-digital.example" required /></div>
-          <div class="form-group"><label>Purpose</label><input type="text" id="share-purpose" placeholder="e.g., Competing offer verification" required minlength="5" /></div>
-          <div class="form-group">
-            <label>Access Duration</label>
-            <select id="share-mode"><option value="one_time">One-time access</option><option value="24h" selected>24-hour access</option><option value="7d">7-day access</option></select>
-          </div>
-          <div class="form-group">
-            <label>Select Exact Fields to Disclose</label>
-            <div class="checkbox-grid">
-              ${allFields.map(([k, lbl]) => `<label class="checkbox-pill"><input type="checkbox" name="fields" value="${k}" ${["has_other_offer", "base_salary", "annual_ctc"].includes(k) ? "checked" : ""}/> ${escapeHtml(lbl)}</label>`).join("")}
-            </div>
-          </div>
-          <button class="btn btn-primary" type="submit">Grant Field-Level Access</button>
-        </form>
-      </div>
-
-      <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px;">Incoming HR Multi-Offer & Compensation Requests</h3>
-        ${reqs.items.length ? reqs.items.map((r) => `
-          <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;margin-bottom:10px;">
-            <div style="display:flex;justify-content:space-between;"><strong>${escapeHtml(r.requester_org_name)}</strong> ${statusBadge(r.status)}</div>
-            <p class="form-hint" style="margin:4px 0;">Purpose: ${escapeHtml(r.purpose)}</p>
-            <p style="font-size:0.82rem;margin:6px 0;">Requested: <code>${escapeHtml(r.requested_fields.join(", "))}</code></p>
-            ${r.status === "pending" ? `
-              <div style="display:flex;gap:8px;margin-top:8px;">
-                <button type="button" class="btn btn-primary btn-sm approve-comp-btn" data-id="${r.id}" data-fields='${JSON.stringify(r.requested_fields)}'>Review & Approve</button>
-                <button type="button" class="btn btn-danger btn-sm reject-comp-btn" data-id="${r.id}">Decline</button>
-              </div>
-            ` : ""}
-          </div>
-        `).join("") : `<p class="page-sub">No incoming HR verification requests.</p>`}
-      </div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn ${activeTab === "requests" ? "active" : ""}" data-tab="requests">Requests & Share (${reqs.items.length})</button>
+      <button type="button" class="tab-btn ${activeTab === "grants" ? "active" : ""}" data-tab="grants">Active & Past Grants (${consents.items.length})</button>
+      <button type="button" class="tab-btn ${activeTab === "history" ? "active" : ""}" data-tab="history">Access History (${history.items.length})</button>
     </div>
 
-    <div class="card">
-      <h3 class="card-title" style="margin-bottom:12px;">Active & Past Consent Grants</h3>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Consent grants">
-        <table>
-          <thead><tr><th>ID</th><th>Offer</th><th>Recipient</th><th>Allowed Fields</th><th>Mode / Expires</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>
-            ${consents.items.map((g) => `
-              <tr>
-                <td class="mono">#${g.id}</td>
-                <td class="mono">${escapeHtml(g.offer_code)}</td>
-                <td>${escapeHtml(g.recipient_email)}</td>
-                <td><code>${escapeHtml(g.allowed_fields.join(", "))}</code></td>
-                <td class="mono">${escapeHtml(g.access_mode)} / ${escapeHtml(g.expires_at.slice(0, 10))}</td>
-                <td>${statusBadge(g.status)}</td>
-                <td>${g.status === "active" ? `<button type="button" class="btn btn-danger btn-sm revoke-consent-btn" data-id="${g.id}">Revoke</button>` : "—"}</td>
-              </tr>
-            `).join("") || `<tr><td colspan="7">No consent grants yet.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3 class="card-title" style="margin-bottom:12px;">Compensation Access Audit History</h3>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Compensation access audit history">
-        <table>
-          <thead><tr><th>Timestamp</th><th>Accessor</th><th>Offer</th><th>Fields Accessed</th><th>Result</th></tr></thead>
-          <tbody>
-            ${history.items.map((h) => `<tr><td class="mono">${escapeHtml(h.accessed_at)}</td><td>${escapeHtml(h.accessor_email)}</td><td class="mono">${escapeHtml(h.offer_code)}</td><td><code>${escapeHtml(h.fields_accessed.join(", ") || "none")}</code></td><td>${statusBadge(h.access_result)}</td></tr>`).join("") || `<tr><td colspan="5">No access events yet.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    ${renderTabBody()}
   `;
+
+  container.querySelectorAll(".tab-btn").forEach((b) => {
+    b.onclick = () => renderCandidateCompensation(container, b.dataset.tab);
+  });
 
   const instToggle = document.getElementById("toggle-inst-consent-btn");
   if (instToggle) {
@@ -587,25 +629,28 @@ export async function renderCandidateCompensation(container) {
     };
   }
 
-  document.getElementById("direct-share-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const fields = [...e.target.querySelectorAll('input[name="fields"]:checked')].map((x) => x.value);
-    if (!fields.length) { showToast("Select at least one field to share.", "error"); return; }
-    try {
-      await apiFetch("/compensation/consents", {
-        method: "POST",
-        body: {
-          offer_id: Number(document.getElementById("share-offer-id").value),
-          recipient_email: document.getElementById("share-email").value,
-          purpose: document.getElementById("share-purpose").value,
-          access_mode: document.getElementById("share-mode").value,
-          allowed_fields: fields,
-        },
-      });
-      showToast("Field-level consent grant created!");
-      renderCandidateCompensation(container);
-    } catch (err) { showToast(err.message, "error"); }
-  };
+  const directForm = document.getElementById("direct-share-form");
+  if (directForm) {
+    directForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const fields = [...e.target.querySelectorAll('input[name="fields"]:checked')].map((x) => x.value);
+      if (!fields.length) { showToast("Select at least one field to share.", "error"); return; }
+      try {
+        await apiFetch("/compensation/consents", {
+          method: "POST",
+          body: {
+            offer_id: Number(document.getElementById("share-offer-id").value),
+            recipient_email: document.getElementById("share-email").value,
+            purpose: document.getElementById("share-purpose").value,
+            access_mode: document.getElementById("share-mode").value,
+            allowed_fields: fields,
+          },
+        });
+        showToast("Field-level consent grant created!");
+        renderCandidateCompensation(container, "grants");
+      } catch (err) { showToast(err.message, "error"); }
+    };
+  }
 
   container.querySelectorAll(".approve-comp-btn").forEach((b) => {
     b.onclick = () => {

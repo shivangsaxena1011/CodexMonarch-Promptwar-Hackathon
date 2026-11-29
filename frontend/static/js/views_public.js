@@ -63,16 +63,14 @@ export function renderLanding(container, navigate) {
         </div>
       </section>
 
-      <section class="card" style="margin-bottom:24px;">
-        <div class="grid-2">
-          <div>
-            <h3 class="card-title">Verification & Cryptography</h3>
-            <p class="page-sub" style="margin-top:6px;">Every verified offer is backed by an asymmetric Ed25519 signature over canonical JSON, verifiable via public QR without exposing candidate PII or salary figures.</p>
-          </div>
-          <div>
-            <h3 class="card-title">Security & Data Protection</h3>
-            <p class="page-sub" style="margin-top:6px;">Compensation fields are encrypted at rest (Fernet), uploads are scanned and quarantined for active payloads, and audit logs are append-only at the database layer.</p>
-          </div>
+      <section class="grid-2" style="margin-bottom:24px;">
+        <div class="card" style="margin-bottom:0;">
+          <h3 class="card-title">Verification & Cryptography</h3>
+          <p class="page-sub" style="margin-top:6px;">Every verified offer is backed by an asymmetric Ed25519 signature over canonical JSON, verifiable via public QR without exposing candidate PII or salary figures.</p>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <h3 class="card-title">Security & Data Protection</h3>
+          <p class="page-sub" style="margin-top:6px;">Compensation fields are encrypted at rest (Fernet), uploads are scanned and quarantined for active payloads, and audit logs are append-only at the database layer.</p>
         </div>
       </section>
 
@@ -170,15 +168,15 @@ export async function renderPublicRegistry(container) {
 
       const tbody = document.getElementById("pub-reg-tbody");
       if (!tbody) return;
-      tbody.innerHTML = filtered.length
+          tbody.innerHTML = filtered.length
         ? filtered.map((e) => `
             <tr>
-              <td class="mono">${escapeHtml(e.entry_uid)}</td>
+              <td class="mono" style="white-space:nowrap;">${escapeHtml(e.entry_uid)}</td>
               <td>${statusBadge(e.entity_type)}</td>
               <td><strong>${escapeHtml(e.entity_name)}</strong></td>
-              <td class="mono">${escapeHtml(e.entity_identifier)}</td>
+              <td class="mono" style="word-break:break-word;">${escapeHtml(e.entity_identifier)}</td>
               <td>${statusBadge(e.visibility_status)}</td>
-              <td>${escapeHtml(e.summary)}</td>
+              <td style="max-width:340px;">${escapeHtml(e.summary)}</td>
               <td><button type="button" class="btn btn-secondary btn-sm pub-reg-hist-btn" data-id="${e.id}">Details</button></td>
             </tr>
           `).join("")
@@ -261,11 +259,11 @@ export function renderLogin(container, onAuthSuccess) {
         <div class="card">
           <h2 class="card-title">Demo Environment Accounts</h2>
           <p class="page-sub" style="margin-bottom:12px;">Synthetic demonstration accounts for evaluating each stakeholder role:</p>
-          <div style="display:flex;flex-direction:column;gap:7px;">
+          <div style="display:flex;flex-direction:column;gap:8px;">
             ${demoUsers.map((u, idx) => `
-              <button type="button" class="btn btn-secondary demo-fill-btn" data-idx="${idx}" style="justify-content:space-between;white-space:normal;flex-wrap:wrap;gap:4px 10px;text-align:left;width:100%;">
-                <span>${escapeHtml(u.label)}</span>
-                <span class="mono" style="font-size:0.72rem;color:var(--text-muted);word-break:break-all;">${escapeHtml(u.email)}</span>
+              <button type="button" class="btn btn-secondary demo-fill-btn" data-idx="${idx}" style="flex-direction:column;align-items:flex-start;gap:2px;white-space:normal;text-align:left;width:100%;padding:9px 12px;">
+                <span style="font-weight:600;">${escapeHtml(u.label)}</span>
+                <span class="mono" style="font-size:0.73rem;color:var(--text-muted);word-break:break-all;">${escapeHtml(u.email)}</span>
               </button>
             `).join("")}
           </div>

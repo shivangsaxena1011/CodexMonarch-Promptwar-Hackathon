@@ -461,6 +461,46 @@ dialog::backdrop {
   width: 8px; height: 8px; border-radius: 50%; background: var(--emerald);
 }
 
+/* Compact Row Action Dropdown Menu */
+.row-actions { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.action-menu { position: relative; display: inline-block; }
+.action-menu summary {
+  list-style: none; cursor: pointer; user-select: none;
+  padding: 4px 9px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--text-secondary); font-size: 0.78rem; font-weight: 700;
+}
+.action-menu summary::-webkit-details-marker { display: none; }
+.action-menu[open] summary { background: var(--surface-alt); color: var(--text); }
+.action-menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
+  min-width: 155px; background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-md);
+  padding: 4px; display: flex; flex-direction: column; gap: 2px;
+}
+.action-menu-item {
+  display: block; width: 100%; text-align: left; background: transparent; border: none;
+  padding: 7px 10px; border-radius: 4px; font-size: 0.81rem; font-weight: 500;
+  color: var(--text); cursor: pointer; text-decoration: none;
+}
+.action-menu-item:hover { background: var(--surface-alt); text-decoration: none; }
+.action-menu-item.danger { color: var(--red); }
+
+/* Upload Dropzone */
+.upload-dropzone {
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius);
+  padding: 28px 20px;
+  text-align: center;
+  background: var(--surface-subtle);
+  transition: border-color 0.15s, background-color 0.15s;
+  margin-bottom: 14px;
+}
+.upload-dropzone.dragover {
+  border-color: var(--emerald);
+  background: var(--emerald-soft);
+}
+
 /* Responsive Breakpoints (1280, 768, 390, 360) */
 @media (max-width: 1024px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -500,7 +540,10 @@ dialog::backdrop {
 }
 @media (max-width: 480px) {
   .topbar { padding: 8px 10px; }
-  .grid-4 { grid-template-columns: 1fr; }
+  .nav-btn { padding: 4px 6px; font-size: 0.76rem; }
+  .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi { padding: 12px 14px; }
+  .kpi-value { font-size: 1.35rem; }
   .hero-enterprise { padding: 28px 18px; }
   .public-wrap { padding: 18px 12px 44px; }
   .card { padding: 16px 14px; }
